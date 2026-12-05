@@ -7,9 +7,11 @@
 /* VOICE: calm, exact night-shift ledger for two branch managers and an operations manager
    IDEA: the end-of-day cash book — one page per branch per day, totalled and reconciled
    PICTURE: the live entry grid itself; totals, variances and limit meters light up as you type
-   COLOUR and TYPE: plum-black ground, white ink, rose only for problems, dusk for secondary; Inter Tight + Inter
+   COLOUR and TYPE: follows the device: plum-black at night, soft white by day; rose only for problems, dusk for secondary; Inter Tight + Inter
    LAYOUT: modest title and tabs, the working grid first, summaries and overviews below */
-:root{color-scheme:dark;--bg:#1a0f1f;--pan:#231529;--pan2:#2d1c35;--line:#3f2b4a;--ink:#fff;--mut:#c4b6d0;--dusk:#8f7aa8;--rose:#ff8fa3}
+:root{color-scheme:dark;--bg:#1a0f1f;--pan:#231529;--pan2:#2d1c35;--line:#3f2b4a;--ink:#fff;--mut:#c4b6d0;--dusk:#8f7aa8;--rose:#ff8fa3;--hdr:#150b19;--onrose:#2a0d16;--warnbg:#4a1d2b;--onbg:#3a2d52;--onfg:#e3d6ff;--bannerbg:#3a1a28;--bannerfg:#ffd5dd;--toastbg:#f2e9f7;--toastfg:#1a0f1f}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#faf7fb;--pan:#fff;--pan2:#f1eaf4;--line:#ddd0e4;--ink:#1a0f1f;--mut:#5e4d68;--dusk:#7a6394;--rose:#c42350;--hdr:#fff;--onrose:#fff;--warnbg:#fde3e9;--onbg:#ebe2f7;--onfg:#3a2d52;--bannerbg:#fde3e9;--bannerfg:#7a1230;--toastbg:#1a0f1f;--toastfg:#fff}}
+:root[data-theme=light]{color-scheme:light;--bg:#faf7fb;--pan:#fff;--pan2:#f1eaf4;--line:#ddd0e4;--ink:#1a0f1f;--mut:#5e4d68;--dusk:#7a6394;--rose:#c42350;--hdr:#fff;--onrose:#fff;--warnbg:#fde3e9;--onbg:#ebe2f7;--onfg:#3a2d52;--bannerbg:#fde3e9;--bannerfg:#7a1230;--toastbg:#1a0f1f;--toastfg:#fff}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Inter Tight",Inter,sans-serif;text-wrap:balance;margin:0}
@@ -18,17 +20,17 @@ h1,h2{font-family:"Inter Tight",Inter,sans-serif;text-wrap:balance;margin:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-header{border-bottom:1px solid var(--line);background:#150b19;position:sticky;top:0;z-index:5}
+header{border-bottom:1px solid var(--line);background:var(--hdr);position:sticky;top:0;z-index:5}
 .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;padding:16px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
 h1{font-weight:300;font-size:clamp(24px,3.4vw,34px);line-height:1.05}
 .hd p{margin:0;color:var(--mut);font-size:14px}
 nav{display:flex;gap:4px;overflow-x:auto;padding:10px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
 nav a{flex:none;color:var(--mut);text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;font-size:15px;min-height:44px}
 nav a[aria-current]{background:var(--bg);color:var(--ink);box-shadow:inset 0 2px 0 var(--rose)}
-#banner{display:none;background:#3a1a28;color:#ffd5dd;padding:10px max(4vw,14px);font-size:14px}
+#banner{display:none;background:var(--bannerbg);color:var(--bannerfg);padding:10px max(4vw,14px);font-size:14px}
 </style>
 <header><div class="hd"><h1>Branch sales desk</h1><p>Daily sales, reconciliations, requisitions and supplier orders · amounts in UGX</p><span id="who" class="meta" style="margin-left:auto;display:flex;gap:10px;align-items:center"></span></div>
-<nav id="nav" hidden><a href="#daily">Daily sales</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#reports">Monthly reports</a><a href="#debtors">Debtors</a><a href="#expenses">Other expenses</a><a href="#bank">Banking</a><a href="#settings">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
+<nav id="nav" hidden><a href="#daily">Daily sales</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#reports">Monthly reports</a><a href="#debtors">Debtors</a><a href="#expenses">Other expenses</a><a href="#bank" id="banktab">Banking</a><a href="#settings" id="settab">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
 <div id="banner"></div>
 <style>
 .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-bottom:22px}
@@ -37,14 +39,14 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
 textarea{width:100%;min-height:70px}
 button{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);cursor:pointer}
-button.pri{background:var(--rose);color:#2a0d16;border-color:var(--rose)}
+button.pri{background:var(--rose);color:var(--onrose);border-color:var(--rose)}
 button.sm{min-height:36px;padding:0 12px;font-size:14px}
 button:disabled{opacity:.45;cursor:not-allowed}
 h2{font-size:20px;font-weight:600;margin:30px 0 12px}
 h2:first-child{margin-top:0}
 .meta{color:var(--mut);font-size:14px;align-self:center}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--pan2);color:var(--mut);white-space:nowrap}
-.pill.warn{background:#4a1d2b;color:var(--rose)}.pill.on{background:#3a2d52;color:#e3d6ff}
+.pill.warn{background:var(--warnbg);color:var(--rose)}.pill.on{background:var(--onbg);color:var(--onfg)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 thead th{font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap}
@@ -70,7 +72,7 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--pan)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:18px}
 .chk{display:flex;flex-wrap:wrap;gap:4px 14px}.chk label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink)}
 .chk input{min-height:0;width:18px;height:18px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#f2e9f7;color:#1a0f1f;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--toastbg);color:var(--toastfg);padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
 </style>
@@ -96,7 +98,7 @@ const today=ymd(new Date());
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const DEF={branches:{A:{name:'Branch A',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Branch B',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
 let CFG=clone(DEF);
-const S={sales:{},reqs:{},exps:{},deps:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
+const S={sales:{},reqs:{},exps:{},deps:{},trs:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
 let branch=ls.get('br','A'),D=null,R=null,SD=null,dirty=false;
 const lim=(b,d)=>{const L=CFG.limits||{},k=b+'|'+d;if(!(k in L))return 60;const v=L[k];return v==null||v===''?null:num(v)};
 const cats=(b,d)=>(CFG.cats?.[b+'|'+d]||[]).filter(c=>c&&c.name);
@@ -241,12 +243,13 @@ async function doCarry(){const saved=S.reqs[R._id];if(!saved)return;const k=chec
 
 const reqPayCfg=b=>({main:CFG.reqPay?.[b]?.main||(b==='B'?'B':'A'),topup:CFG.reqPay?.[b]?.topup||'D'});
 function acctFlows(){
-  const od=CFG.opening?.date||'',ok=d=>!od||String(d)>=od,f={},g=a=>f[a]??={open:num(CFG.opening?.amounts?.[a]),dep:0,req:0,exp:0};
+  const od=CFG.opening?.date||'',ok=d=>!od||String(d)>=od,f={},g=a=>f[a]??={open:num(CFG.opening?.amounts?.[a]),dep:0,tin:0,tout:0,req:0,exp:0};
   for(const a of accts())g(a.id);
   for(const d of Object.values(S.deps))if(ok(d.date))g(d.account).dep+=num(d.amount);
+  for(const t of Object.values(S.trs))if(ok(t.date)){g(t.from).tout+=num(t.amount);g(t.to).tin+=num(t.amount)}
   for(const r of Object.values(S.reqs))if(r.payment&&ok(r.payment.date))for(const p of r.payment.parts||[])if(num(p.amt))g(p.acct).req+=num(p.amt);
   for(const e of Object.values(S.exps))if(e.paid&&e.status!=='Rejected'&&ok(e.paid.date))g(e.paid.account||e.account).exp+=num(e.paid.amount??e.amount);
-  for(const x of Object.values(f))x.bal=x.open+x.dep-x.req-x.exp;return f;
+  for(const x of Object.values(f))x.bal=x.open+x.dep+x.tin-x.tout-x.req-x.exp;return f;
 }
 function payPanel(saved){
   if(!saved||saved.status!=='Approved')return'';const tot=reqTotal(saved);
@@ -365,7 +368,7 @@ async function saveCfg(){
 }
 
 /* ---------- Other expenses (monthly) ---------- */
-let EX={},DP={};
+let EX={},DP={},TR={};
 const PERIODS=['Start / end of month','Mid-month'];
 const pIdx=p=>Math.max(0,PERIODS.indexOf(p));
 const runKey=(m,p)=>m+'|'+pIdx(p);
@@ -438,9 +441,16 @@ function bankRows(){
   for(const d of deps)row(d.branch,d.account).dep+=num(d.amount);
   return{rows:Object.values(rows).sort((x,y)=>x.a<y.a?-1:x.a>y.a?1:x.b<y.b?-1:1),deps,bs};
 }
+function trList(){const bs=S.bb==='all'?allowedB():[S.bb].filter(b=>allowedB().includes(b));return Object.entries(S.trs).map(([id,t])=>({id,...t})).filter(t=>bs.includes(t.branch)&&t.date>=S.bfrom&&t.date<=S.bto).sort((a,b)=>a.date<b.date?-1:1)}
 function renderBank(){
-  const{rows,deps}=bankRows(),T=f=>rows.reduce((a,r)=>a+f(r),0),exp=T(r=>r.sales+r.credit),dep=T(r=>r.dep);
   if(!DP.date)DP={date:today,branch:allowedB().includes(branch)?branch:allowedB()[0],account:'',amount:'',ref:'',note:''};
+  if(!TR.date)TR={date:today,branch:allowedB().includes(branch)?branch:allowedB()[0],from:'',to:'',amount:'',ref:'',note:''};
+  if(!S.admin){
+    const since=addDays(today,-14),mine=[...Object.values(S.deps).map(d=>({...d,kind:'Deposit',what:`into ${d.account} · ${acctName(d.account)}`})),...Object.values(S.trs).map(t=>({...t,kind:'Transfer',what:`${t.from} → ${t.to}`}))].filter(x=>allowedB().includes(x.branch)&&x.date>=since).sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:(b.at||0)-(a.at||0));
+    $('#view').innerHTML=bankForms()+`<h2>Recorded by your branch in the last 14 days</h2>`+(mine.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Account</th><th>Slip / reference</th><th class="n">Amount</th><th>Note</th></tr></thead><tbody>${mine.map(x=>`<tr><td>${nice(x.date)}</td><td>${x.kind}</td><td>${esc(x.what)}</td><td>${esc(x.ref)}</td><td class="n">${fmt(x.amount)}</td><td class="meta">${esc(x.note)}</td></tr>`).join('')}</tbody></table></div><p class="meta">To correct a mistake, ask the operations manager to delete the entry, then record it again.</p>`:`<p class="empty">Nothing recorded in the last 14 days.</p>`);
+    return;
+  }
+  const{rows,deps}=bankRows(),T=f=>rows.reduce((a,r)=>a+f(r),0),exp=T(r=>r.sales+r.credit),dep=T(r=>r.dep);
   let h=`<div class="bar"><label>From<input type="date" data-act="bfrom" value="${S.bfrom}"></label><label>To<input type="date" data-act="bto" value="${S.bto}"></label>${branchSel('bb',S.bb,true)}<button class="sm" data-act="pdfbank">Print banking summary (PDF)</button></div>
   <div class="kpis"><div class="panel kpi"><span>Should be banked</span><b>${fmt(exp)}</b><small>Cash and mobile/card sales plus credit payments received</small></div>
   <div class="panel kpi"><span>Deposits recorded</span><b>${fmt(dep)}</b><small>${deps.length} deposit(s)</small></div>
@@ -448,19 +458,38 @@ function renderBank(){
   <h2>By account</h2>`;
   if(!rows.length)h+=`<p class="empty">Nothing to bank in these dates yet.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Branch</th><th class="n">From sales</th><th class="n">Credit payments</th><th class="n">Should be banked</th><th class="n">Deposited</th><th class="n">Difference</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.a)}</b> · ${esc(acctName(r.a))}<br><small class="meta">${esc(Object.keys(r.parts).join(', '))}</small></td><td>${esc(bname(r.b))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.credit)}</td><td class="n b">${fmt(r.sales+r.credit)}</td><td class="n">${fmt(r.dep)}</td>${vcell(r.dep-r.sales-r.credit)}</tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Total</th><td class="n">${fmt(T(r=>r.sales))}</td><td class="n">${fmt(T(r=>r.credit))}</td><td class="n">${fmt(exp)}</td><td class="n">${fmt(dep)}</td>${vcell(dep-exp)}</tr></tfoot></table></div>`;
-  if(S.admin&&allowedB().length>1){const fl=acctFlows();h+=`<h2>Account balances by the app's records</h2><p class="meta">${CFG.opening?.date?`Since ${longd(CFG.opening.date)}, starting from the opening balances in Settings.`:'Set opening balances in Settings to make these match the bank.'} Money in is deposits recorded; money out is requisition payments and other expenses marked paid.</p><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th class="n">Opening</th><th class="n">Deposits</th><th class="n">Requisitions paid</th><th class="n">Other expenses paid</th><th class="n">Balance</th></tr></thead><tbody>${accts().map(a=>{const x=fl[a.id];return`<tr><td><b>${esc(a.id)}</b> · ${esc(a.name)}</td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.dep)}</td><td class="n">${fmt(x.req)}</td><td class="n">${fmt(x.exp)}</td><td class="n b${x.bal<0?' neg':''}">${fmt(x.bal)}</td></tr>`}).join('')}</tbody></table></div>`}
+  if(S.admin&&allowedB().length>1){const fl=acctFlows();h+=`<h2>Account balances by the app's records</h2><p class="meta">${CFG.opening?.date?`Since ${longd(CFG.opening.date)}, starting from the opening balances in Settings.`:'Set opening balances in Settings to make these match the bank.'} Money in is deposits and transfers in; money out is transfers out, requisition payments and other expenses marked paid.</p><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th class="n">Opening</th><th class="n">Deposits</th><th class="n">Transfers in / out</th><th class="n">Requisitions paid</th><th class="n">Other expenses paid</th><th class="n">Balance</th></tr></thead><tbody>${accts().map(a=>{const x=fl[a.id];return`<tr><td><b>${esc(a.id)}</b> · ${esc(a.name)}</td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.dep)}</td><td class="n">+${fmt(x.tin)} / −${fmt(x.tout)}</td><td class="n">${fmt(x.req)}</td><td class="n">${fmt(x.exp)}</td><td class="n b${x.bal<0?' neg':''}">${fmt(x.bal)}</td></tr>`}).join('')}</tbody></table></div>`}
   h+=`<h2>Deposits</h2>`;
   if(!deps.length)h+=`<p class="empty">No deposits recorded in these dates.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>Account</th><th>Slip / reference</th><th class="n">Amount</th><th>Note</th><th></th></tr></thead><tbody>${deps.map(d=>`<tr><td>${nice(d.date)}</td><td>${esc(bname(d.branch))}</td><td>${esc(d.account)} · ${esc(acctName(d.account))}</td><td>${esc(d.ref)}</td><td class="n">${fmt(d.amount)}</td><td class="meta">${esc(d.note)}</td><td>${S.admin?`<button class="sm" data-act="deldep" data-id="${esc(d.id)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
-  h+=`<h2>Record a bank deposit</h2><div class="panel" style="display:grid;gap:12px;max-width:820px"><div class="two" style="gap:12px">
+  const trs=trList();h+=`<h2>Transfers between accounts</h2>`+(trs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>From</th><th>To</th><th>Reference</th><th class="n">Amount</th><th>Note</th><th></th></tr></thead><tbody>${trs.map(t=>`<tr><td>${nice(t.date)}</td><td>${esc(bname(t.branch))}</td><td>${esc(t.from)}</td><td>${esc(t.to)}</td><td>${esc(t.ref)}</td><td class="n">${fmt(t.amount)}</td><td class="meta">${esc(t.note)}</td><td><button class="sm" data-act="deltr" data-id="${esc(t.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No transfers recorded in these dates.</p>`);
+  h+=bankForms();
+  $('#view').innerHTML=h;
+}
+function bankForms(){return`<h2>Record a bank deposit</h2><div class="panel" style="display:grid;gap:12px;max-width:820px"><div class="two" style="gap:12px">
   <label>Date<input type="date" data-act="dp" data-f="date" value="${esc(DP.date)}" max="${today}"></label>
   <label>Branch<select data-act="dp" data-f="branch">${allowedB().map(b=>`<option value="${esc(b)}"${b===DP.branch?' selected':''}>${esc(bname(b))}</option>`).join('')}</select></label>
   <label>Account<select data-act="dp" data-f="account">${acctOpts(DP.account)}</select></label>
   <label>Amount (UGX)<input inputmode="numeric" data-act="dp" data-f="amount" value="${esc(DP.amount)}" style="text-align:right"></label>
   <label>Deposit slip / reference<input data-act="dp" data-f="ref" value="${esc(DP.ref)}"></label>
   <label>Note<input data-act="dp" data-f="note" value="${esc(DP.note)}" placeholder="e.g. Bar & kitchen cash 1–3 Dec"></label></div>
-  <div class="actions" style="margin:0"><button class="pri" data-act="adddep"${noWrite()}>Save deposit</button></div></div>`;
-  $('#view').innerHTML=h;
+  <div class="actions" style="margin:0"><button class="pri" data-act="adddep"${noWrite()}>Save deposit</button></div></div>
+  <h2>Record a transfer between accounts</h2><div class="panel" style="display:grid;gap:12px;max-width:820px"><div class="two" style="gap:12px">
+  <label>Date<input type="date" data-act="tr" data-f="date" value="${esc(TR.date)}" max="${today}"></label>
+  <label>Branch<select data-act="tr" data-f="branch">${allowedB().map(b=>`<option value="${esc(b)}"${b===TR.branch?' selected':''}>${esc(bname(b))}</option>`).join('')}</select></label>
+  <label>From account<select data-act="tr" data-f="from">${acctOpts(TR.from)}</select></label>
+  <label>To account<select data-act="tr" data-f="to">${acctOpts(TR.to)}</select></label>
+  <label>Amount (UGX)<input inputmode="numeric" data-act="tr" data-f="amount" value="${esc(TR.amount)}" style="text-align:right"></label>
+  <label>Reference<input data-act="tr" data-f="ref" value="${esc(TR.ref)}"></label></div>
+  <label>Note<input data-act="tr" data-f="note" value="${esc(TR.note)}" placeholder="e.g. Top-up for Kitchen requisition"></label>
+  <div class="actions" style="margin:0"><button class="pri" data-act="addtr"${noWrite()}>Save transfer</button></div></div>`}
+async function addTransfer(){
+  const t=TR,amount=num(t.amount);
+  if(!allowedB().includes(t.branch))return toast('Choose a branch');
+  if(!t.from||!t.to)return toast('Choose both accounts');if(t.from===t.to)return toast('The two accounts must be different');
+  if(!(amount>0))return toast('Enter the amount transferred');
+  await write(()=>S.db.doc('transfers/'+`${t.branch}_${t.date}_${uid()}`).set({branch:t.branch,date:t.date,from:t.from,to:t.to,amount,ref:String(t.ref||'').trim(),note:String(t.note||'').trim(),by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Transfer saved');
+  TR={...TR,amount:'',ref:'',note:''};render();
 }
 async function addDeposit(){
   const d=DP,amount=num(d.amount);
@@ -484,7 +513,8 @@ function pdfBank(){
   makePdf(P=>{
     ptitle(P,'Banking summary',`${longd(S.bfrom)} to ${longd(S.bto)}   |   ${S.bb==='all'?'All branches':bname(S.bb)}   |   amounts in UGX`);
     ptable(P,['Account','Branch','From sales','Credit payments','Should be banked','Deposited','Difference'],rows.map(r=>[r.a+' - '+acctName(r.a),bname(r.b),fmt(r.sales),fmt(r.credit),fmt(r.sales+r.credit),fmt(r.dep),sgn(r.dep-r.sales-r.credit)]),['Total','',fmt(rows.reduce((a,r)=>a+r.sales,0)),fmt(rows.reduce((a,r)=>a+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.sales+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.dep,0)),sgn(rows.reduce((a,r)=>a+r.dep-r.sales-r.credit,0))],2);
-    if(S.admin&&allowedB().length>1){const fl=acctFlows();psub(P,'Account balances by the app\'s records'+(CFG.opening?.date?' (since '+longd(CFG.opening.date)+')':''));ptable(P,['Account','Opening','Deposits','Requisitions paid','Other expenses','Balance'],accts().map(a=>{const x=fl[a.id];return[a.id+' - '+a.name,fmt(x.open),fmt(x.dep),fmt(x.req),fmt(x.exp),fmt(x.bal)]}),null,1)}
+    if(S.admin&&allowedB().length>1){const fl=acctFlows();psub(P,'Account balances by the app\'s records'+(CFG.opening?.date?' (since '+longd(CFG.opening.date)+')':''));ptable(P,['Account','Opening','Deposits','Transfers in','Transfers out','Requisitions paid','Other expenses','Balance'],accts().map(a=>{const x=fl[a.id];return[a.id+' - '+a.name,fmt(x.open),fmt(x.dep),fmt(x.tin),fmt(x.tout),fmt(x.req),fmt(x.exp),fmt(x.bal)]}),null,1)}
+    {const trs=trList();if(trs.length){psub(P,'Transfers between accounts');ptable(P,['Date','Branch','From','To','Reference','Amount','Note'],trs.map(t=>[longd(t.date),bname(t.branch),t.from,t.to,t.ref||'',fmt(t.amount),t.note||'']),null,[5])}}
     if(deps.length){psub(P,'Deposits');ptable(P,['Date','Branch','Account','Slip / reference','Amount','Note'],deps.map(d=>[longd(d.date),bname(d.branch),d.account,d.ref||'',fmt(d.amount),d.note||'']),null,[4])}
     psign(P,['Prepared by','Checked by (operations manager)']);
   },`Banking summary ${S.bfrom} to ${S.bto}`,rows.length?'':'Nothing to bank in these dates');
@@ -556,7 +586,7 @@ function pdfOrders(only){
 
 /* ---------- plumbing ---------- */
 async function write(fn,msg){if(!S.db)return toast('Not connected yet');try{await fn();toast(msg)}catch(e){if(e?.code==='permission-denied')toast('You do not have permission to change this');else if(e?.code==='resource-exhausted')toast('Daily free limit reached — try again tomorrow');else toast('Could not save — check your connection and try again');throw e}}
-const views={daily:renderDaily,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:renderSettings,team:renderTeam};
+const views={daily:renderDaily,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
 function render(){if(!S.me)return;if(!S.admin)branch=S.me.branch;for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+S.tab);if(!CFG.branches[branch])branch=Object.keys(CFG.branches)[0];views[S.tab]()}
 function route(){const t=location.hash.slice(1);S.tab=views[t]&&(t!=='team'||S.admin)?t:'daily';D=R=SD=null;dirty=false;render()}
 const mark=()=>{dirty=true;const dd=$('#dirty');if(dd)dd.hidden=false};
@@ -576,6 +606,7 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='sexp'){SD.expTypes=t.value.split('\n').map(s=>s.trim()).filter(Boolean);mark()}
   else if(a==='ex'){EX[t.dataset.f]=t.value}
   else if(a==='dp'){DP[t.dataset.f]=t.value}
+  else if(a==='tr'){TR[t.dataset.f]=t.value}
   else if(a==='sc'){const c=SD.cats[t.dataset.key][t.dataset.ci];c[t.dataset.f]=t.dataset.f==='pct'?num(t.value):t.value;mark()}
   else if(a==='ss'){SD.suppliers[t.dataset.si][t.dataset.f]=t.value;mark()}
 });
@@ -593,7 +624,7 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='smap'){SD.bankMap??={};SD.bankMap[t.dataset.key]=t.value;mark()}
   else if(a==='bfrom'){S.bfrom=t.value||S.bfrom;render()}else if(a==='bto'){S.bto=t.value||S.bto;render()}else if(a==='bb'){S.bb=t.value;render()}
   else if(a==='emonth'){S.em=t.value||S.em;render()}else if(a==='eperiod'){S.ep=t.value;EX={};render()}else if(a==='eb'){S.eb=t.value;render()}
-  else if(a==='ex'){EX[t.dataset.f]=t.value;if(t.dataset.f==='branch'){EX.dept='';render()}}else if(a==='dp'){DP[t.dataset.f]=t.value}
+  else if(a==='ex'){EX[t.dataset.f]=t.value;if(t.dataset.f==='branch'){EX.dept='';render()}}else if(a==='dp'){DP[t.dataset.f]=t.value}else if(a==='tr'){TR[t.dataset.f]=t.value}
   else if(a==='basis'){SD.basis=t.value;mark()}
   else if(a==='sdep'){const s=SD.suppliers[t.dataset.si];s.depts??=[];s.depts=t.checked?[...new Set([...s.depts,t.dataset.d])]:s.depts.filter(x=>x!==t.dataset.d);mark()}
   else if(a==='cr'&&t.dataset.f==='dept'){D.credits[t.dataset.ci].dept=t.value;mark();recalcDaily()}
@@ -618,6 +649,8 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='expst')write(()=>S.db.doc('expenses/'+t.dataset.id).update({status:t.dataset.st,decidedBy:S.me?.email||'',decidedAt:Date.now()}),'Marked '+t.dataset.st.toLowerCase()).catch(()=>{});
   else if(a==='delexp'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('expenses/'+t.dataset.id).delete(),'Expense deleted').catch(()=>{})}
   else if(a==='adddep')addDeposit().catch(()=>{});
+  else if(a==='addtr')addTransfer().catch(()=>{});
+  else if(a==='deltr'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('transfers/'+t.dataset.id).delete(),'Transfer deleted').catch(()=>{})}
   else if(a==='deldep'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('deposits/'+t.dataset.id).delete(),'Deposit deleted').catch(()=>{})}
   else if(a==='pdfexp')pdfExpenses();
   else if(a==='payexp')payExpense(t.dataset.id).catch(()=>{});
@@ -653,7 +686,7 @@ function phoneKey(v){let d=String(v||'').replace(/\D/g,'');if(d.startsWith('0')&
 const phoneShow=k=>k?('+'+k).replace(/^\+256(\d{3})(\d{6})$/,'+256 $1 $2'):'';
 async function toEmail(v){v=String(v||'').trim();if(v.includes('@'))return v.toLowerCase();const k=phoneKey(v);if(!k)return null;try{const s=await S.db0.doc('phones/'+k).get();return s.exists?String(s.data().email||'').toLowerCase()||null:null}catch{return null}}
 function showLogin(msg){
-  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.sales={};S.reqs={};S.exps={};S.deps={};S.access={};
+  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.sales={};S.reqs={};S.exps={};S.deps={};S.trs={};S.access={};
   $('#nav').hidden=true;$('#who').textContent='';
   $('#view').innerHTML=`<div class="panel" style="max-width:420px;margin:8vh auto 0"><h2 style="margin-top:0">Sign in</h2>
   <p class="meta" style="margin-top:0">Use your phone number or email, and the password the operations manager gave you.</p>
@@ -674,10 +707,10 @@ async function startSession(user){
   let acc=null;try{const s=await S.db.doc('access/'+em).get();if(s.exists)acc=s.data()}catch{}
   if(!acc&&em===opsEmail){acc={name:'Operations manager',email:em,role:'ops',branch:''};try{await S.db.doc('access/'+em).set({...acc,addedAt:Date.now()})}catch{}}
   if(!acc){await FB.AU.signOut(FB.auth);showLogin('This account has not been given access yet. Ask the operations manager to add you on the Team page.');return}
-  S.me={email:em,name:acc.name||em,role:acc.role==='ops'?'ops':'manager',branch:acc.branch||''};
+  S.me={email:em,name:acc.name||em,role:acc.role==='ops'?'ops':'manager',branch:acc.branch||'',phone:acc.phone||''};
   S.admin=S.me.role==='ops';S.canWrite=true;
   if(!S.admin){if(!CFG.branches[S.me.branch]){await FB.AU.signOut(FB.auth);showLogin('Your account has no branch set. Ask the operations manager to fix it on the Team page.');return}branch=S.me.branch}
-  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;
+  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;$('#settab').textContent=S.admin?'Settings':'My account';
   $('#who').innerHTML=`<span>${esc(S.me.name)}${S.admin?' · operations':' · '+esc(bname(S.me.branch))}</span><button class="sm" id="signout">Sign out</button>`;
   $('#signout').addEventListener('click',()=>FB.AU.signOut(FB.auth));
   const timer=setTimeout(()=>banner('Data cannot be reached yet — check the internet connection.'),10000);
@@ -690,6 +723,7 @@ async function startSession(user){
   unsubs.push(scoped('reqs').onSnapshot(s=>{settle();const o={};for(const d of s.docs)o[d.id]=d.data();S.reqs=o;rerender()},fail));
   unsubs.push(scoped('expenses').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.exps=o;rerender()},fail));
   unsubs.push(scoped('deposits').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.deps=o;rerender()},fail));
+  unsubs.push(scoped('transfers').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.trs=o;rerender()},fail));
   if(S.admin)unsubs.push(S.db.collection('access').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.access=o;if(S.tab==='team'&&!dirty)render()},()=>{}));
   route();
   setTimeout(()=>loadLib().catch(()=>{}),1500);
@@ -735,6 +769,25 @@ async function setPhone(em){const p=S.access[em];if(!p)return;const raw=document
   if(raw&&!ph)return toast('Check the phone number, e.g. 0772 123456');
   if(ph&&Object.values(S.access).some(x=>x.phone===ph&&x.email!==em))return toast('That phone number is already used by someone else');
   await write(async()=>{if(p.phone&&p.phone!==ph)await S.db.doc('phones/'+p.phone).delete();if(ph)await S.db.doc('phones/'+ph).set({email:em});await S.db.doc('access/'+em).update({phone:ph})},ph?'Phone number saved — they can now sign in with it':'Phone number removed');}
+
+/* ---------- My account: change password ---------- */
+function accountHtml(){return`<h2>${S.admin?'My password':'My account'}</h2><div class="panel" style="max-width:460px;display:grid;gap:12px">
+  <p class="meta" style="margin:0">Signed in as <b>${esc(S.me.name)}</b>${S.me.phone?' · '+esc(phoneShow(S.me.phone)):''} · ${esc(S.me.email)}</p>
+  <label>Current password<input type="password" id="cpw0" autocomplete="current-password"></label>
+  <label>New password (at least 6 characters)<input type="password" id="cpw1" autocomplete="new-password"></label>
+  <label>Type the new password again<input type="password" id="cpw2" autocomplete="new-password"></label>
+  <div class="actions" style="margin:0"><button class="pri" data-act="chpw">Change password</button></div>
+  <p class="meta" style="margin:0">Forgot your current password? Sign out and use “Forgot password?” on the sign-in page.</p></div>`}
+async function changePassword(){
+  const p0=$('#cpw0').value,p1=$('#cpw1').value,p2=$('#cpw2').value;
+  if(!p0)return toast('Enter your current password');if(p1.length<6)return toast('The new password needs at least 6 characters');
+  if(p1!==p2)return toast('The two new passwords do not match');if(p1===p0)return toast('Choose a password different from the current one');
+  const u=FB.auth.currentUser;if(!u)return toast('Please sign in again');
+  try{await FB.AU.reauthenticateWithCredential(u,FB.AU.EmailAuthProvider.credential(u.email,p0));await FB.AU.updatePassword(u,p1);
+    for(const id of ['cpw0','cpw1','cpw2'])$('#'+id).value='';toast('Password changed — use the new one next time you sign in')}
+  catch(e){toast(/wrong-password|invalid-credential|invalid-login/.test(e?.code||'')?'The current password is not correct':e?.code==='auth/too-many-requests'?'Too many attempts — wait a few minutes':e?.code==='auth/weak-password'?'Choose a stronger password':'Could not change the password — check your connection')}
+}
+V.addEventListener('click',e=>{const t=e.target.closest('[data-act=chpw]');if(t)changePassword()});
 
 /* ---------- start ---------- */
 (async()=>{
