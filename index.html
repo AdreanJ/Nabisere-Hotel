@@ -30,7 +30,7 @@ nav a[aria-current]{background:var(--bg);color:var(--ink);box-shadow:inset 0 2px
 #banner{display:none;background:var(--bannerbg);color:var(--bannerfg);padding:10px max(4vw,14px);font-size:14px}
 </style>
 <header><div class="hd"><h1>Branch sales desk</h1><p>Daily sales, reconciliations, requisitions and supplier orders · amounts in UGX</p><span id="who" class="meta" style="margin-left:auto;display:flex;gap:10px;align-items:center"></span></div>
-<nav id="nav" hidden><a href="#daily">Daily sales</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#reports">Monthly reports</a><a href="#debtors">Debtors</a><a href="#expenses">Other expenses</a><a href="#bank" id="banktab">Banking</a><a href="#settings" id="settab">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
+<nav id="nav" hidden><a href="#daily" id="dailytab">Daily sales</a><a href="#cust" id="custtab">Customer orders</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#stores" id="storestab">Stores</a><a href="#reports">Monthly reports</a><a href="#debtors">Creditors</a><a href="#expenses">Other expenses</a><a href="#bank" id="banktab">Banking</a><a href="#settings" id="settab">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
 <div id="banner"></div>
 <style>
 .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-bottom:22px}
@@ -96,9 +96,9 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const clone=o=>JSON.parse(JSON.stringify(o??null));
 const today=ymd(new Date());
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-const DEF={branches:{A:{name:'Branch A',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Branch B',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
+const DEF={branches:{A:{name:'Nabisere E-Club',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Nabisere Kalisizo',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],menu:{},stock:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
 let CFG=clone(DEF);
-const S={sales:{},reqs:{},exps:{},deps:{},trs:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
+const S={sales:{},reqs:{},exps:{},deps:{},stock:{},orders:{},oitems:{},opays:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
 let branch=ls.get('br','A'),D=null,R=null,SD=null,dirty=false;
 const lim=(b,d)=>{const L=CFG.limits||{},k=b+'|'+d;if(!(k in L))return 60;const v=L[k];return v==null||v===''?null:num(v)};
 const cats=(b,d)=>(CFG.cats?.[b+'|'+d]||[]).filter(c=>c&&c.name);
@@ -135,26 +135,34 @@ const vcell=v=>v==null?'<td class="n">—</td>':`<td class="n${Math.round(v)<0?'
 const noWrite=()=>S.canWrite&&S.db?'':' disabled';
 
 /* ---------- Daily sales ---------- */
-function draftDaily(id){const s=S.sales[id];return{_id:id,amounts:clone(s?.amounts)||{},credits:clone(s?.credits)||[],received:clone(s?.received)||{},notes:s?.notes||''}}
+function draftDaily(id){S.ncr={cust:'',dept:'',amt:''};const s=S.sales[id];return{_id:id,amounts:clone(s?.amounts)||{},credits:clone(s?.credits)||[],received:clone(s?.received)||{},notes:s?.notes||''}}
 function renderDaily(){
   const c=CFG.branches[branch],id=branch+'_'+S.date,saved=S.sales[id];
   if(!D||D._id!==id){D=draftDaily(id);dirty=false}
-  const ms=c.methods;
-  let h=`<div class="bar">${branchSel()}<label>Date<input type="date" data-act="date" value="${S.date}" max="${today}"></label><span class="meta" id="dmeta">${saved?'Saved '+esc(new Date(saved.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})):'Not recorded yet'}</span><span class="pill warn" id="dirty" hidden>Unsaved changes</span><button class="sm" data-act="pdfweek" style="margin-left:auto">Print week's sales (PDF)</button></div>`;
+  const ms=c.methods,locked=saved?.status==='Final'&&!S.admin;subOrders(S.date);
+  let h=`<div class="bar">${branchSel()}<label>Date<input type="date" data-act="date" value="${S.date}" max="${today}"></label><span class="meta" id="dmeta">${saved?'Saved '+esc(new Date(saved.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})):'Not recorded yet'}</span>${saved?`<span class="pill ${saved.status==='Final'?'on':''}">${saved.status==='Final'?'Final':'Draft'}</span>`:''}<span class="pill warn" id="dirty" hidden>Unsaved changes</span><button class="sm" data-act="pdfweek" style="margin-left:auto">Print week's sales (PDF)</button></div>`;
+  h+=ordersPanel();
   h+=`<h2>Sales by department — ${esc(bname(branch))}, ${esc(pd(S.date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</h2>
   <div class="scroll"><table class="grid"><thead><tr><th>Department</th>${ms.map(m=>`<th class="n">${esc(m)}</th>`).join('')}<th class="n">Credit</th><th class="n">Total</th></tr></thead><tbody>`;
   c.depts.forEach((d,di)=>{h+=`<tr><th>${esc(d)}</th>${ms.map((m,mi)=>`<td><input inputmode="numeric" aria-label="${esc(d)} ${esc(m)}" data-act="amt" data-di="${di}" data-mi="${mi}" value="${D.amounts[d]?.[m]!=null?fmt(D.amounts[d][m]):''}"></td>`).join('')}<td class="n" id="dc${di}"></td><td class="n b" id="dt${di}"></td></tr>`});
   h+=`</tbody><tfoot><tr><th>Total</th>${ms.map((m,mi)=>`<td class="n" id="mt${mi}"></td>`).join('')}<td class="n" id="mtc"></td><td class="n" id="gt"></td></tr></tfoot></table></div>`;
-  h+=`<div class="two"><div><h2>Credit sales</h2><div class="scroll"><table class="stack"><thead><tr><th>Customer / company</th><th>Department</th><th class="n">Amount</th><th></th></tr></thead><tbody>`;
-  if(!D.credits.length)h+=`<tr><td colspan="4" class="meta">No credit sales for this day.</td></tr>`;
-  D.credits.forEach((x,ci)=>{const paid=(x.payments||[]).reduce((a,p)=>a+num(p.amt),0);h+=`<tr><td><input data-act="cr" data-ci="${ci}" data-f="cust" value="${esc(x.cust)}" placeholder="Name" style="width:100%"></td><td><select data-act="cr" data-ci="${ci}" data-f="dept">${c.depts.map(d=>`<option${d===x.dept?' selected':''}>${esc(d)}</option>`).join('')}</select></td><td class="n"><input inputmode="numeric" data-act="cr" data-ci="${ci}" data-f="amt" value="${x.amt?fmt(x.amt):''}" style="width:120px;text-align:right">${paid?`<br><small class="meta">${fmt(paid)} paid</small>`:''}</td><td><button class="sm" data-act="delcr" data-ci="${ci}" aria-label="Remove credit sale">Remove</button></td></tr>`});
-  h+=`</tbody></table></div><div class="actions"><button class="sm" data-act="addcr">+ Add credit sale</button></div></div>`;
+  const nc=S.ncr||{};
+  h+=`<div class="two"><div><h2>Credit sales (creditors)</h2>
+  <div class="panel" style="display:grid;gap:10px;margin-bottom:12px"><div class="two" style="gap:10px"><label>Customer / company<input data-act="ncr" data-f="cust" list="custlist" value="${esc(nc.cust||'')}" placeholder="Name"><datalist id="custlist">${custNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
+  <label>Department<select data-act="ncr" data-f="dept">${c.depts.map(d=>`<option${d===nc.dept?' selected':''}>${esc(d)}</option>`).join('')}</select></label>
+  <label>Amount (UGX)<input inputmode="numeric" data-act="ncr" data-f="amt" value="${esc(nc.amt||'')}" style="text-align:right"></label></div>
+  <div class="actions" style="margin:0"><button class="pri" data-act="addcr">Add to creditors list</button><span class="meta">Then enter the next one.</span></div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Customer / company</th><th>Department</th><th class="n">Amount</th><th></th></tr></thead><tbody>`;
+  if(!D.credits.length)h+=`<tr><td colspan="4" class="meta">No credit sales added for this day.</td></tr>`;
+  D.credits.forEach((x,ci)=>{const paid=(x.payments||[]).reduce((a,p)=>a+num(p.amt),0);h+=`<tr><td><b>${esc(x.cust)}</b>${x.orderId?'<br><small class="meta">from a customer order</small>':''}</td><td>${esc(x.dept)}</td><td class="n">${fmt(x.amt)}${paid?`<br><small class="meta">${fmt(paid)} paid</small>`:''}</td><td><button class="sm" data-act="delcr" data-ci="${ci}" aria-label="Remove credit sale">Remove</button></td></tr>`});
+  h+=`</tbody><tfoot><tr><th colspan="2">Credit total</th><td class="n">${fmt(D.credits.reduce((a,x)=>a+num(x.amt),0))}</td><td></td></tr></tfoot></table></div></div>`;
   h+=`<div><h2>Reconciliation</h2><div class="scroll"><table><thead><tr><th>Payment</th><th class="n">Sales recorded</th><th class="n">Actually received</th><th class="n">Difference</th></tr></thead><tbody>`;
   ms.forEach((m,mi)=>{h+=`<tr><th>${esc(m)}</th><td class="n" id="rx${mi}"></td><td class="n"><input inputmode="numeric" aria-label="${esc(m)} received" data-act="rec" data-mi="${mi}" value="${D.received[m]!=null?fmt(D.received[m]):''}" style="width:130px;text-align:right" placeholder="${m==='Cash'?'Cash counted':'From statement'}"></td><td class="n" id="rv${mi}"></td></tr>`});
   h+=`</tbody><tfoot><tr><th>Total</th><td class="n" id="rxt"></td><td class="n" id="rrt"></td><td class="n" id="rvt"></td></tr></tfoot></table></div><p class="meta">Enter cash counted and the amounts on each mobile money / ${esc(ms[3]||'card')} statement. A negative difference is a shortage.</p></div></div>`;
   h+=`<h2>Notes</h2><textarea data-act="notes" placeholder="Explain any shortage, voids, complimentary items…">${esc(D.notes)}</textarea>
-  <div class="actions"><button class="pri" data-act="savedaily"${noWrite()}>Save day</button><span class="meta">The operations manager sees this as soon as it is saved.</span></div>`;
+  <div class="actions">${locked?'<p class="empty" style="margin:0">Final save is done, so this day is locked. Ask the operations manager to reopen it if something must change.</p>':`<button data-act="savedaily" data-st="Draft"${noWrite()}>Save draft</button><button class="pri" data-act="savedaily" data-st="Final"${noWrite()}>Final save</button><span class="meta">Save a draft as often as you like. Final save locks the day.</span>`}${S.admin&&saved?.status==='Final'?'<button data-act="reopenday">Reopen for changes</button>':''}</div>`;
   $('#view').innerHTML=h;recalcDaily();
+  if(locked)for(const e of $('#view').querySelectorAll('input,select,textarea,button'))if(!['branch','date','pdfweek'].includes(e.dataset.act))e.disabled=true;
   if(saved?.byName){const e=$('#dmeta');if(e)e.textContent+=' by '+saved.byName}
 }
 function recalcDaily(){
@@ -166,12 +174,18 @@ function recalcDaily(){
   $('#rxt').textContent=fmt(mt.reduce((a,b)=>a+b,0));$('#rrt').textContent=any?fmt(rr):'—';const v=rr-rx;$('#rvt').textContent=any?(v>0?'+':'')+fmt(v):'—';$('#rvt').className='n'+(any&&Math.round(v)<0?' neg':'');
   const dd=$('#dirty');if(dd)dd.hidden=!dirty;
 }
-async function saveDaily(){
+async function saveDaily(st){
   const c=CFG.branches[branch];
-  const body={branch,date:S.date,month:S.date.slice(0,7),week:monday(S.date),amounts:D.amounts,credits:D.credits.filter(x=>x.cust||num(x.amt)).map(x=>({...x,amt:num(x.amt),dept:x.dept||c.depts[0]})),received:D.received,notes:D.notes,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()};
+  const body={branch,date:S.date,month:S.date.slice(0,7),week:monday(S.date),amounts:D.amounts,credits:D.credits.filter(x=>x.cust||num(x.amt)).map(x=>({...x,amt:num(x.amt),dept:x.dept||c.depts[0]})),received:D.received,notes:D.notes,status:st==='Final'?'Final':'Draft',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()};
   if(body.credits.some(x=>!x.cust))return toast('Add a customer name for each credit sale');
-  await write(()=>S.db.doc('sales/'+D._id).set(body),'Day saved');dirty=false;render();
+  if(st==='Final'&&a_open()>0&&!S.admin)return toast('Some customer orders for this day are still open — close them first');
+  await write(()=>S.db.doc('sales/'+D._id).set(body),st==='Final'?'Day saved as final':'Draft saved');await writeSaleStock();dirty=false;render();
 }
+function a_open(){return orderAlloc(branch,S.date).open}
+function addCredit(){const n=S.ncr||{},c=CFG.branches[branch],cust=String(n.cust||'').trim(),amt=num(n.amt),dept=n.dept||c.depts[0];
+  if(!cust)return toast('Enter the customer name');if(!(amt>0))return toast('Enter the amount');
+  D.credits.push({id:uid(),cust,dept,amt});S.ncr={cust:'',dept,amt:''};mark();renderDaily();toast(`${cust} added to creditors — enter the next one`);
+  const f=document.querySelector('[data-act=ncr][data-f=cust]');if(f)f.focus();}
 
 /* ---------- Requisitions ---------- */
 const reqId=(b,w,d)=>`${b}_${w}_${slug(d)}`;
@@ -243,13 +257,12 @@ async function doCarry(){const saved=S.reqs[R._id];if(!saved)return;const k=chec
 
 const reqPayCfg=b=>({main:CFG.reqPay?.[b]?.main||(b==='B'?'B':'A'),topup:CFG.reqPay?.[b]?.topup||'D'});
 function acctFlows(){
-  const od=CFG.opening?.date||'',ok=d=>!od||String(d)>=od,f={},g=a=>f[a]??={open:num(CFG.opening?.amounts?.[a]),dep:0,tin:0,tout:0,req:0,exp:0};
+  const od=CFG.opening?.date||'',ok=d=>!od||String(d)>=od,f={},g=a=>f[a]??={open:num(CFG.opening?.amounts?.[a]),dep:0,req:0,exp:0};
   for(const a of accts())g(a.id);
   for(const d of Object.values(S.deps))if(ok(d.date))g(d.account).dep+=num(d.amount);
-  for(const t of Object.values(S.trs))if(ok(t.date)){g(t.from).tout+=num(t.amount);g(t.to).tin+=num(t.amount)}
   for(const r of Object.values(S.reqs))if(r.payment&&ok(r.payment.date))for(const p of r.payment.parts||[])if(num(p.amt))g(p.acct).req+=num(p.amt);
   for(const e of Object.values(S.exps))if(e.paid&&e.status!=='Rejected'&&ok(e.paid.date))g(e.paid.account||e.account).exp+=num(e.paid.amount??e.amount);
-  for(const x of Object.values(f))x.bal=x.open+x.dep+x.tin-x.tout-x.req-x.exp;return f;
+  for(const x of Object.values(f))x.bal=x.open+x.dep-x.req-x.exp;return f;
 }
 function payPanel(saved){
   if(!saved||saved.status!=='Approved')return'';const tot=reqTotal(saved);
@@ -262,6 +275,215 @@ function payPanel(saved){
 async function doPayReq(){const saved=S.reqs[R._id];if(!saved)return;const pc=reqPayCfg(branch),a=num($('#pymain').value),t=num($('#pytop').value),tot=reqTotal(saved);
   if(a<0||t<0||Math.round(a+t)!==Math.round(tot))return toast(`The two amounts must add up to ${fmt(tot)}`);
   await write(()=>S.db.doc('reqs/'+R._id).update({payment:{date:$('#pydate').value||today,parts:[{acct:pc.main,amt:a,kind:'main'},{acct:pc.topup,amt:t,kind:'topup'}],by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}}),'Payment recorded');}
+
+/* ---------- Customer orders (staff) ---------- */
+let subOrders=d=>{S.odate=d};
+let OS={sel:'',cust:'',ref:'',dept:'',item:'',oname:'',price:'',qty:'1',pm:'',pamt:''};
+const myId=()=>S.me?.email||S.me?.email||'';
+const canManageOrders=()=>S.admin||!S.me||S.me.role==='manager';
+const menuOf=(b,d)=>(CFG.menu?.[b+'|'+d]||[]).filter(x=>x&&x.name);
+const oItems=id=>Object.entries(S.oitems).map(([k,v])=>({id:k,...v})).filter(i=>i.orderId===id).sort((a,b)=>(a.at||0)-(b.at||0));
+const oPays=id=>Object.entries(S.opays).map(([k,v])=>({id:k,...v})).filter(p=>p.orderId===id).sort((a,b)=>(a.at||0)-(b.at||0));
+function combineItems(its){const g={};for(const i of its){const k=String(i.item).trim().toLowerCase()+'|'+num(i.price);const x=g[k]??={item:i.item,price:num(i.price),qty:0,lines:[]};x.qty+=num(i.qty);x.lines.push(i)}return Object.values(g)}
+async function printReceipt(id){
+  const o=S.orders[id];if(!o)return;let J;try{J=await loadLib()}catch{return toast('Could not load the PDF tool — check your internet connection')}
+  const rc=CFG.receipt||{},rows=combineItems(oItems(id)),ps=oPays(id),s=oSum(id),W=227,M=12,R_=W-M;
+  const draw=doc=>{let y=16;const c=(t,sz,b)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(sz);for(const l of doc.splitTextToSize(String(t),W-2*M)){doc.text(l,W/2,y+sz*.8,{align:'center'});y+=sz*1.25}};
+    const line=()=>{doc.setDrawColor(0);doc.setLineDashPattern([2,2],0);doc.line(M,y+3,R_,y+3);doc.setLineDashPattern([],0);y+=10};
+    if(rc.logo){try{const lw=Math.min(120,num(rc.logoW)||120),lh=lw*(num(rc.logoH)||1)/(num(rc.logoW)||1);doc.addImage(rc.logo,'PNG',(W-lw)/2,y,lw,lh);y+=lh+6}catch{}}
+    doc.setTextColor(0);c(rc.name||bname(o.branch),15,true);if(rc.name)c(bname(o.branch),10);if(rc.header)c(rc.header,9);
+    line();c(o.status==='Paid'?'RECEIPT':'BILL',14,true);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    const kv=(k,v)=>{doc.text(k,M,y+8);doc.text(String(v),R_,y+8,{align:'right'});y+=13};
+    kv('Date',new Date(o.at||Date.now()).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}));kv('Customer',o.customer||'');if(o.ref)kv('Table / room',o.ref);kv('Order no.',String(id).slice(-6).toUpperCase());
+    line();doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Item',M,y+8);doc.text('Qty',150,y+8,{align:'right'});doc.text('Amount',R_,y+8,{align:'right'});y+=14;
+    for(const g of rows){doc.setFont('helvetica','normal');doc.setFontSize(11);const nl=doc.splitTextToSize(g.item,118);nl.forEach((l,li)=>{doc.text(l,M,y+9);if(!li){doc.text(fmt(g.qty),150,y+9,{align:'right'});doc.text(fmt(g.qty*g.price),R_,y+9,{align:'right'})}y+=13});
+      doc.setFontSize(8.5);doc.text('@ '+fmt(g.price),M,y+6);y+=11}
+    line();doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('TOTAL',M,y+13);doc.text('UGX '+fmt(s.total),R_,y+13,{align:'right'});y+=22;
+    if(ps.length){doc.setFont('helvetica','normal');doc.setFontSize(10);for(const p of ps)kv(p.method==='Credit'?'On account':p.method,fmt(p.amount));}
+    if(Math.round(s.bal)>0){doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Balance due',M,y+10);doc.text('UGX '+fmt(s.bal),R_,y+10,{align:'right'});y+=18}
+    line();c(rc.footer||'Thank you for your visit!',10);return y+10};
+  const tmp=new J({unit:'pt',format:[W,3000]}),H=Math.max(200,draw(tmp));
+  const doc=new J({unit:'pt',format:[W,H]});draw(doc);
+  await outputPdf(doc,`Receipt ${o.customer||''} ${o.date}`);
+}
+function oSum(id){const it=oItems(id).reduce((a,i)=>a+num(i.qty)*num(i.price),0),pd_=oPays(id).reduce((a,p)=>a+num(p.amount),0);return{total:it,paid:pd_,bal:it-pd_}}
+function custNames(){const s=new Set();for(const x of Object.values(S.sales))for(const c of x.credits||[])if(c.cust)s.add(String(c.cust).trim());for(const o of Object.values(S.orders))if(o.customer)s.add(String(o.customer).trim());return[...s].sort()}
+function orderAlloc(b,date){
+  const os=Object.entries(S.orders).map(([id,o])=>({id,...o})).filter(o=>o.branch===b&&o.date===date);
+  const amounts={},cr={};let paid=0,open=0,total=0;
+  for(const o of os){if(o.status==='Void')continue;if(o.status!=='Paid'){open++;continue}paid++;
+    const its=oItems(o.id),ps=oPays(o.id),it=its.reduce((a,i)=>a+num(i.qty)*num(i.price),0),pt=ps.reduce((a,p)=>a+num(p.amount),0);if(!it||!pt)continue;total+=it;
+    const byD={};for(const i of its)byD[i.dept]=(byD[i.dept]||0)+num(i.qty)*num(i.price);
+    for(const p of ps){const share=num(p.amount)/pt;for(const[d,v]of Object.entries(byD)){const x=Math.round(v*share);if(!x)continue;
+      if(p.method==='Credit'){const k='o_'+o.id+'_'+slug(d);cr[k]??={id:k,orderId:o.id,cust:o.customer||'Order '+(o.ref||''),dept:d,amt:0};cr[k].amt+=x}
+      else{amounts[d]??={};amounts[d][p.method]=(amounts[d][p.method]||0)+x}}}}
+  return{amounts,credits:Object.values(cr),paid,open,total};
+}
+function fillFromOrders(){
+  const a=orderAlloc(branch,S.date);if(!a.paid)return toast('No paid customer orders for this day');
+  D.amounts=clone(a.amounts);
+  const keep=D.credits.filter(c=>!c.orderId),old=Object.fromEntries(D.credits.filter(c=>c.orderId).map(c=>[c.id,c]));
+  D.credits=[...keep,...a.credits.map(c=>({...c,payments:old[c.id]?.payments||[]}))];
+  mark();renderDaily();toast(`Filled from ${a.paid} paid order(s)${a.open?` — ${a.open} still open`:''}`);
+}
+function ordersPanel(){
+  const a=orderAlloc(branch,S.date);if(!a.paid&&!a.open)return'';
+  return`<div class="panel" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center"><span><b>Customer orders this day:</b> ${a.paid} paid, total ${fmt(a.total)}${a.open?` · <span class="neg">${a.open} still open</span>`:''}</span><button class="sm" data-act="fillorders"${a.paid?'':' disabled'}>Fill in from paid orders</button><span class="meta">Replaces the amounts below with the orders' figures, split by department and payment. Credit payments are added to the creditors list.</span></div>`;
+}
+function renderCust(){
+  if(!allowedB().includes(branch))branch=allowedB()[0];
+  S.cdate??=today;subOrders(S.cdate);
+  const c=CFG.branches[branch],os=Object.entries(S.orders).map(([id,o])=>({id,...o})).filter(o=>o.branch===branch&&o.date===S.cdate).sort((a,b)=>(b.at||0)-(a.at||0));
+  if(OS.sel&&!S.orders[OS.sel])OS.sel='';
+  let h=`<div class="bar">${branchSel()}<label>Date<input type="date" data-act="cdate" value="${S.cdate}" max="${today}"></label><span class="meta">${os.filter(o=>o.status==='Open').length} open · ${os.filter(o=>o.status==='Paid').length} paid</span></div>
+  <div class="two"><div><h2>Orders</h2>`;
+  h+=os.length?`<div class="scroll"><table><thead><tr><th>Customer</th><th>Table / room</th><th class="n">Total</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>${os.map(o=>{const s=oSum(o.id);return`<tr class="click" data-act="osel" data-id="${esc(o.id)}"${o.id===OS.sel?' style="background:var(--pan2)"':''}><td><b>${esc(o.customer||'—')}</b></td><td>${esc(o.ref||'')}</td><td class="n">${fmt(s.total)}</td><td class="n${s.bal>0.5&&o.status==='Open'?' neg':''}">${fmt(s.bal)}</td><td><span class="pill ${o.status==='Paid'?'on':o.status==='Void'?'warn':''}">${esc(o.status)}</span></td></tr>`}).join('')}</tbody></table></div>`:`<p class="empty">No orders yet for this day.</p>`;
+  h+=`<h2>Start a new order</h2><div class="panel" style="display:grid;gap:10px"><label>Customer name<input data-act="on" data-f="cust" list="custlist2" value="${esc(OS.cust)}" placeholder="e.g. Customer A"><datalist id="custlist2">${custNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label><label>Table, room or reference<input data-act="on" data-f="ref" value="${esc(OS.ref)}" placeholder="e.g. Table 4 or Room 12"></label><div class="actions" style="margin:0"><button class="pri" data-act="onew"${S.cdate!==today&&!canManageOrders()?' disabled':''}>Start order</button></div></div></div><div>`;
+  const o=OS.sel&&S.orders[OS.sel];
+  if(!o)h+=`<h2>Order details</h2><p class="empty">Choose an order on the list, or start a new one.</p>`;
+  else{const its=oItems(OS.sel),ps=oPays(OS.sel),s=oSum(OS.sel),open=o.status==='Open';
+    if(!c.depts.includes(OS.dept))OS.dept=c.depts[0];const menu=menuOf(branch,OS.dept);
+    h+=`<h2>${esc(o.customer||'Order')}${o.ref?' · '+esc(o.ref):''} <span class="pill ${o.status==='Paid'?'on':o.status==='Void'?'warn':''}">${esc(o.status)}</span></h2>`;
+    const grp=combineItems(its);
+    h+=`<div class="scroll"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th><th></th></tr></thead><tbody>${grp.length?grp.map(g=>{const rm=open?[...g.lines].reverse().find(i=>canManageOrders()||i.by===myId()):null;return`<tr><td><b>${esc(g.item)}</b>${g.lines.length>1?`<br><small class="meta">added ${g.lines.length} times${[...new Set(g.lines.map(i=>i.byName).filter(Boolean))].length?' by '+esc([...new Set(g.lines.map(i=>i.byName).filter(Boolean))].join(', ')):''}</small>`:(g.lines[0].byName?`<br><small class="meta">by ${esc(g.lines[0].byName)}</small>`:'')}</td><td class="n b">${fmt(g.qty)}</td><td class="n">${fmt(g.price)}</td><td class="n">${fmt(g.qty*g.price)}</td><td>${rm?`<button class="sm" data-act="odelitem" data-id="${esc(rm.id)}">Remove${g.lines.length>1?' last':''}</button>`:''}</td></tr>`}).join(''):`<tr><td colspan="5" class="meta">No items yet.</td></tr>`}</tbody><tfoot><tr><th colspan="3">Order total</th><td class="n">${fmt(s.total)}</td><td></td></tr></tfoot></table></div>
+    <div class="actions" style="margin-top:10px"><button class="sm" data-act="oreceipt"${its.length?'':' disabled'}>Print for customer (PDF)</button></div>`;
+    if(open)h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px"><b>Add an item</b><div class="two" style="gap:10px">
+      <label>Department<select data-act="oi" data-f="dept">${c.depts.map(d=>`<option${d===OS.dept?' selected':''}>${esc(d)}</option>`).join('')}</select></label>
+      <label>Item<select data-act="oi" data-f="item"><option value="">Choose item</option>${menu.map((m,mi)=>`<option value="${mi}"${String(mi)===OS.item?' selected':''}>${esc(m.name)} · ${fmt(m.price)}</option>`).join('')}<option value="other"${OS.item==='other'?' selected':''}>Other item (type it)</option></select></label>
+      ${OS.item==='other'?`<label>Item name<input data-act="oi" data-f="oname" value="${esc(OS.oname)}"></label><label>Price (UGX)<input inputmode="numeric" data-act="oi" data-f="price" value="${esc(OS.price)}" style="text-align:right"></label>`:''}
+      <label>Quantity<input inputmode="decimal" data-act="oi" data-f="qty" value="${esc(OS.qty)}" style="text-align:right"></label></div>
+      <div class="actions" style="margin:0"><button class="pri" data-act="oadditem">Add item</button>${menu.length?'':'<span class="meta">No price list for this department yet — the operations manager adds it in Settings. Use “Other item” meanwhile.</span>'}</div></div>`;
+    h+=`<h2>Payments</h2><div class="scroll"><table class="stack"><thead><tr><th>Paid by</th><th class="n">Amount</th><th class="n">Share</th><th>Recorded by</th><th></th></tr></thead><tbody>${ps.length?ps.map(p=>`<tr><td>${esc(p.method)}</td><td class="n">${fmt(p.amount)}</td><td class="n">${s.total?(num(p.amount)/s.total*100).toFixed(0)+'%':'—'}</td><td class="meta">${esc(p.byName||'')}</td><td>${open&&(canManageOrders()||p.by===myId())?`<button class="sm" data-act="odelpay" data-id="${esc(p.id)}">Remove</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="meta">No payments yet.</td></tr>`}</tbody><tfoot><tr><th>Paid</th><td class="n">${fmt(s.paid)}</td><td colspan="3" class="${Math.round(s.bal)!==0?'neg':''}">Balance ${fmt(s.bal)}</td></tr></tfoot></table></div>`;
+    if(open){const pms=[...c.methods,'Credit'];if(!pms.includes(OS.pm))OS.pm=pms[0];
+      h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px"><b>Add a payment</b><div class="two" style="gap:10px"><label>Paid by<select data-act="op" data-f="pm">${pms.map(m=>`<option${m===OS.pm?' selected':''}>${esc(m)}</option>`).join('')}</select></label><label>Amount (UGX)<input inputmode="numeric" data-act="op" data-f="pamt" value="${esc(OS.pamt)}" placeholder="${s.bal>0?fmt(s.bal):''}" style="text-align:right"></label></div>
+      <div class="actions" style="margin:0"><button class="pri" data-act="oaddpay">Add payment</button>${OS.pm==='Credit'?`<span class="meta">Credit goes on the creditors list under “${esc(o.customer||'')}”.</span>`:''}</div></div>
+      <div class="actions"><button class="pri" data-act="oclose"${its.length&&Math.abs(s.bal)<1?'':' disabled'}>Close order (fully paid)</button>${canManageOrders()?`<button data-act="ovoid">Void order</button>`:''}</div>`}
+    else if(canManageOrders())h+=`<div class="actions"><button data-act="oreopen">Reopen order</button></div>`;
+  }
+  h+=`</div></div>`;
+  $('#view').innerHTML=h;
+}
+async function newOrder(){const cust=String(OS.cust||'').trim();if(!cust)return toast('Enter the customer name');
+  const id=`${branch}_${S.cdate}_${uid()}`;
+  await write(()=>S.db.doc('orders/'+id).set({branch,date:S.cdate,customer:cust,ref:String(OS.ref||'').trim(),status:'Open',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Order started');
+  OS={...OS,sel:id,cust:'',ref:''};render();}
+async function addItem(){const o=S.orders[OS.sel];if(!o)return;const menu=menuOf(o.branch,OS.dept);let name,price;
+  if(OS.item==='other'){name=String(OS.oname||'').trim();price=num(OS.price);if(!name)return toast('Type the item name')}
+  else{const m=menu[+OS.item];if(OS.item===''||!m)return toast('Choose an item');name=m.name;price=num(m.price)}
+  const qty=num(OS.qty);if(!(qty>0))return toast('Enter the quantity');if(!(price>0))return toast('Enter the price');
+  await write(()=>S.db.doc('orderItems/'+`${OS.sel}_${uid()}`).set({branch:o.branch,orderId:OS.sel,date:o.date,dept:OS.dept,item:name,qty,price,custom:OS.item==='other',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Item added');
+  OS={...OS,item:'',oname:'',price:'',qty:'1'};render();}
+async function addPay(){const o=S.orders[OS.sel];if(!o)return;const s=oSum(OS.sel),amt=num(OS.pamt)||Math.max(0,Math.round(s.bal));
+  if(!(amt>0))return toast('Enter the amount paid');if(amt>s.bal+0.5)return toast(`That is more than the balance of ${fmt(s.bal)}`);
+  await write(()=>S.db.doc('orderPays/'+`${OS.sel}_${uid()}`).set({branch:o.branch,orderId:OS.sel,date:o.date,method:OS.pm,amount:amt,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Payment added');
+  OS={...OS,pamt:''};render();}
+function orderAction(a,t){
+  if(a==='osel'){OS.sel=t.dataset.id;render()}
+  else if(a==='onew')newOrder().catch(()=>{});
+  else if(a==='oadditem')addItem().catch(()=>{});
+  else if(a==='oaddpay')addPay().catch(()=>{});
+  else if(a==='odelitem')write(()=>S.db.doc('orderItems/'+t.dataset.id).delete(),'Item removed').catch(()=>{});
+  else if(a==='odelpay')write(()=>S.db.doc('orderPays/'+t.dataset.id).delete(),'Payment removed').catch(()=>{});
+  else if(a==='oclose'){const s=oSum(OS.sel);if(Math.abs(s.bal)>=1)return toast('The order is not fully paid');write(()=>S.db.doc('orders/'+OS.sel).update({status:'Paid',closedBy:S.me?.email||'',closedAt:Date.now()}),'Order closed').catch(()=>{})}
+  else if(a==='ovoid'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to void';return}write(()=>S.db.doc('orders/'+OS.sel).update({status:'Void'}),'Order voided').catch(()=>{})}
+  else if(a==='oreopen')write(()=>S.db.doc('orders/'+OS.sel).update({status:'Open'}),'Order reopened').catch(()=>{});
+  else if(a==='fillorders')fillFromOrders();
+  else if(a==='oreceipt')printReceipt(OS.sel).catch(()=>toast('Could not create the receipt'));
+  else return false;return true;
+}
+
+/* ---------- Stores (stock) ---------- */
+let ST={view:'levels',recv:null,iss:null,cnt:null};
+const stockItems=()=>(Array.isArray(CFG.stock)?CFG.stock:[]).filter(x=>x&&x.name);
+const sItem=id=>stockItems().find(x=>x.id===id);
+const storeName=s=>s==='main'?'Branch store':s+' store';
+const itemsFor=st=>stockItems().filter(x=>st==='main'||!(x.depts||[]).length||(x.depts||[]).includes(st));
+function fmtQ(it,q){q=Math.round(num(q)*100)/100;const u=it?.unit||'';const p=num(it?.pack);if(p>1&&Math.abs(q)>=p){const w=Math.trunc(q/p),r=Math.round((q-w*p)*100)/100;return`${fmt(q)} ${u} (${fmt(w)} ${it.packUnit||'packs'}${r?` + ${fmt(r)}`:''})`}return`${q%1?q:fmt(q)} ${u}`}
+function stockLevels(b){const L={},add=(s,i,q)=>{const k=s+'|'+i;L[k]=(L[k]||0)+q};
+  for(const m of Object.values(S.stock)){if(m.branch!==b)continue;for(const l of m.lines||[]){const q=num(l.qty);
+    if(m.type==='receive')add('main',l.item,q);else if(m.type==='issue'){add('main',l.item,-q);add(m.to,l.item,q)}
+    else if(m.type==='sale')add(l.store,l.item,-q);else if(m.type==='count')add(m.store,l.item,num(l.diff))}}
+  return L}
+const lvl=(L,s,i)=>L[s+'|'+i]||0;
+function lowList(b){const L=stockLevels(b),out=[];for(const it of stockItems()){if(num(it.minMain)>0&&lvl(L,'main',it.id)<num(it.minMain))out.push({it,store:'main',q:lvl(L,'main',it.id),min:num(it.minMain)});
+  for(const d of CFG.branches[b]?.depts||[])if(num(it.minDept)>0&&itemsFor(d).includes(it)&&(it.depts||[]).length&&lvl(L,d,it.id)<num(it.minDept))out.push({it,store:d,q:lvl(L,d,it.id),min:num(it.minDept)})}
+  return out}
+function toUnits(it,q,u){return num(q)*(u==='pack'&&num(it?.pack)>1?num(it.pack):1)}
+const unitSel=(o,li,it,u)=>`<select data-act="stf" data-o="${o}" data-li="${li}" data-f="u">${num(it?.pack)>1?`<option value="pack"${u==='pack'?' selected':''}>${esc(it.packUnit||'packs')} (×${fmt(it.pack)})</option>`:''}<option value="unit"${u!=='pack'?' selected':''}>${esc(it?.unit||'units')}</option></select>`;
+const itemSel=(o,li,sel,store)=>`<select data-act="stf" data-o="${o}" data-li="${li}" data-f="item"><option value="">Choose item</option>${itemsFor(store||'main').map(x=>`<option value="${esc(x.id)}"${x.id===sel?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+function matchItem(name){const n=String(name||'').toLowerCase();return stockItems().find(x=>n.includes(x.name.toLowerCase())||x.name.toLowerCase().includes(n))?.id||''}
+function recentReqs(b){const from=addDays(monday(today),-28);return Object.entries(S.reqs).map(([id,r])=>({id,...r})).filter(r=>r.branch===b&&r.status==='Approved'&&r.week>=from).sort((a,b)=>a.week<b.week?1:-1)}
+function delivered(reqId,idx){let q=0;for(const m of Object.values(S.stock))if(m.type==='receive'&&m.reqId===reqId)for(const l of m.lines||[])if(l.reqLine===idx){const it=sItem(l.item);q+=num(l.qty)/(num(it?.pack)>1?num(it.pack):1)}return Math.round(q*100)/100}
+function renderStores(){
+  if(!allowedB().includes(branch))branch=allowedB()[0];
+  const b=branch,c=CFG.branches[b],L=stockLevels(b),items=stockItems(),views=[['levels','Stock levels'],['recv','Receive from supplier'],['iss','Issue to department'],['cnt','Stock-take'],['moves','Movements'],['match','Deliveries vs requisitions']];
+  let h=`<div class="bar">${branchSel()}<span style="display:flex;gap:6px;flex-wrap:wrap">${views.map(([k,t])=>`<button class="sm${ST.view===k?' pri':''}" data-act="stview" data-v="${k}">${t}</button>`).join('')}</span></div>`;
+  if(!items.length){$('#view').innerHTML=h+`<p class="empty">No stock items yet. The operations manager adds them in <b>Settings → Stock items</b> (name, unit, pack size, departments, and which price-list item sells it).</p>`;return}
+  const v=ST.view;
+  if(v==='levels'){const low=lowList(b),stores=['main',...c.depts];
+    h+=`${low.length?`<div class="panel" style="margin-bottom:16px"><b class="neg">${low.length} item(s) below minimum:</b> ${low.map(x=>`${esc(x.it.name)} in ${esc(storeName(x.store))} (${esc(fmtQ(x.it,x.q))}, minimum ${fmt(x.min)})`).join(' · ')}</div>`:''}
+    <div class="scroll"><table class="stack"><thead><tr><th>Item</th>${stores.map(s=>`<th class="n">${esc(storeName(s))}</th>`).join('')}</tr></thead><tbody>${items.map(it=>`<tr><td><b>${esc(it.name)}</b><br><small class="meta">${num(it.pack)>1?`1 ${esc(it.packUnit)} = ${fmt(it.pack)} ${esc(it.unit)}`:esc(it.unit)}</small></td>${stores.map(s=>{if(s!=='main'&&!itemsFor(s).includes(it))return'<td class="n meta">—</td>';const q=lvl(L,s,it.id),mn=s==='main'?num(it.minMain):((it.depts||[]).length?num(it.minDept):0),low=mn>0&&q<mn;return`<td class="n${low||q<0?' neg':''}">${esc(fmtQ(it,q))}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="meta">Branch store goes up with supplier deliveries and down with issues. Department stores go up with issues and down with sales from customer orders (deducted when the branch manager saves the day). Stock-takes correct both.</p>`}
+  else if(v==='recv'){const reqs=recentReqs(b);ST.recv??={date:today,sup:'',req:'',ref:'',lines:[{item:'',q:'',u:'pack'}]};const R_=ST.recv;
+    h+=`<h2>Receive from supplier into the branch store</h2><div class="panel" style="display:grid;gap:12px"><div class="two" style="gap:10px">
+    <label>Date<input type="date" data-act="stf" data-o="recv" data-f="date" value="${esc(R_.date)}" max="${today}"></label>
+    <label>Against requisition (optional)<select data-act="stf" data-o="recv" data-f="req"><option value="">Not from a requisition</option>${reqs.map(r=>`<option value="${esc(r.id)}"${r.id===R_.req?' selected':''}>${esc(r.dept)} · week of ${nice(r.week)}</option>`).join('')}</select></label>
+    <label>Supplier<select data-act="stf" data-o="recv" data-f="sup"><option value="">Choose supplier</option>${(CFG.suppliers||[]).map(s=>`<option value="${esc(s.id)}"${s.id===R_.sup?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <label>Delivery note / invoice no.<input data-act="stf" data-o="recv" data-f="ref" value="${esc(R_.ref)}"></label></div>
+    <div class="scroll"><table class="stack"><thead><tr>${R_.req?'<th>Ordered</th>':''}<th>Stock item</th><th class="n">Quantity delivered</th><th>Unit</th><th></th></tr></thead><tbody>${R_.lines.map((l,li)=>{const it=sItem(l.item);return`<tr>${R_.req?`<td class="meta">${esc(l.ordered||'')}</td>`:''}<td>${itemSel('recv',li,l.item,'main')}</td><td class="n"><input inputmode="decimal" data-act="stf" data-o="recv" data-li="${li}" data-f="q" value="${esc(l.q)}" style="width:100px;text-align:right"></td><td>${unitSel('recv',li,it,l.u)}</td><td><button class="sm" data-act="stdelline" data-o="recv" data-li="${li}">Remove</button></td></tr>`}).join('')}</tbody></table></div>
+    <div class="actions" style="margin:0"><button class="sm" data-act="staddline" data-o="recv">+ Add line</button><button class="pri" data-act="strecv"${noWrite()}>Save delivery</button></div></div>`}
+  else if(v==='iss'){ST.iss??={date:today,to:c.depts[0],lines:[{item:'',q:'',u:'unit'}]};const I=ST.iss;if(!c.depts.includes(I.to))I.to=c.depts[0];
+    h+=`<h2>Issue from the branch store to a department</h2><div class="panel" style="display:grid;gap:12px"><div class="two" style="gap:10px">
+    <label>Date<input type="date" data-act="stf" data-o="iss" data-f="date" value="${esc(I.date)}" max="${today}"></label>
+    <label>To department store<select data-act="stf" data-o="iss" data-f="to">${c.depts.map(d=>`<option${d===I.to?' selected':''}>${esc(d)}</option>`).join('')}</select></label></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Stock item</th><th class="n">In branch store</th><th class="n">Quantity</th><th>Unit</th><th></th></tr></thead><tbody>${I.lines.map((l,li)=>{const it=sItem(l.item);return`<tr><td>${itemSel('iss',li,l.item,I.to)}</td><td class="n meta">${it?esc(fmtQ(it,lvl(L,'main',it.id))):'—'}</td><td class="n"><input inputmode="decimal" data-act="stf" data-o="iss" data-li="${li}" data-f="q" value="${esc(l.q)}" style="width:100px;text-align:right"></td><td>${unitSel('iss',li,it,l.u)}</td><td><button class="sm" data-act="stdelline" data-o="iss" data-li="${li}">Remove</button></td></tr>`}).join('')}</tbody></table></div>
+    <div class="actions" style="margin:0"><button class="sm" data-act="staddline" data-o="iss">+ Add line</button><button class="pri" data-act="stiss"${noWrite()}>Save issue</button></div></div>`}
+  else if(v==='cnt'){ST.cnt??={date:today,store:'main',counts:{}};const K=ST.cnt;const its=itemsFor(K.store).filter(it=>K.store==='main'||(it.depts||[]).length);
+    h+=`<h2>Stock-take</h2><div class="panel" style="display:grid;gap:12px"><div class="two" style="gap:10px">
+    <label>Date<input type="date" data-act="stf" data-o="cnt" data-f="date" value="${esc(K.date)}" max="${today}"></label>
+    <label>Store<select data-act="stf" data-o="cnt" data-f="store">${['main',...c.depts].map(s=>`<option value="${esc(s)}"${s===K.store?' selected':''}>${esc(storeName(s))}</option>`).join('')}</select></label></div>
+    <p class="meta" style="margin:0">Count what is physically there, in ${'the smallest unit'} (bottles, portions…). Leave an item blank if you did not count it.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Expected</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>${its.map(it=>{const e=lvl(L,K.store,it.id),cv=K.counts[it.id],d=cv===''||cv==null?null:num(cv)-e;return`<tr><td>${esc(it.name)}</td><td class="n">${esc(fmtQ(it,e))}</td><td class="n"><input inputmode="decimal" data-act="stcount" data-id="${esc(it.id)}" value="${esc(cv??'')}" style="width:100px;text-align:right" placeholder="${esc(it.unit)}"></td><td class="n${d!=null&&d<0?' neg':''}" id="cd_${esc(it.id)}">${d==null?'—':(d>0?'+':'')+fmt(d)}</td></tr>`}).join('')}</tbody></table></div>
+    <div class="actions" style="margin:0"><button class="pri" data-act="stcnt"${noWrite()}>Save stock-take</button><span class="meta">Saving sets the store to the counted quantities and records any shortage.</span></div></div>`}
+  else if(v==='moves'){const ms=Object.entries(S.stock).map(([id,m])=>({id,...m})).filter(m=>m.branch===b&&m.date>=addDays(today,-31)).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.at||0)-(a.at||0));
+    const tn={receive:'Delivery in',issue:'Issue',sale:'Sales (orders)',count:'Stock-take'};
+    h+=`<h2>Movements, last 31 days</h2>`+(ms.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Store</th><th>Items</th><th>By</th><th></th></tr></thead><tbody>${ms.map(m=>`<tr><td>${nice(m.date)}</td><td>${tn[m.type]||esc(m.type)}${m.type==='receive'&&m.supplier?`<br><small class="meta">${esc((CFG.suppliers||[]).find(s=>s.id===m.supplier)?.name||'')}${m.ref?' · '+esc(m.ref):''}</small>`:''}</td><td>${m.type==='receive'?'Branch store':m.type==='issue'?'Branch store → '+esc(m.to):m.type==='count'?esc(storeName(m.store)):'Department stores'}</td><td class="meta">${(m.lines||[]).filter(l=>m.type!=='count'||num(l.diff)).map(l=>{const it=sItem(l.item);return esc((it?.name||'?')+' '+(m.type==='count'?((num(l.diff)>0?'+':'')+fmt(l.diff)):fmtQ(it,l.qty)))}).join(', ')||'No differences'}</td><td class="meta">${esc(m.byName||'')}</td><td>${S.admin?`<button class="sm" data-act="stdel" data-id="${esc(m.id)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No movements yet.</p>`)}
+  else if(v==='match'){const reqs=recentReqs(b);
+    h+=`<h2>Deliveries vs approved requisitions (last 4 weeks)</h2>`+(reqs.length?reqs.map(r=>`<h3 style="margin:18px 0 6px;font:600 17px 'Inter Tight',sans-serif">${esc(r.dept)} · week of ${nice(r.week)}</h3><div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Supplier</th><th class="n">Ordered</th><th class="n">Delivered</th><th class="n">Still to come</th></tr></thead><tbody>${(r.items||[]).map((it,idx)=>{const d=delivered(r.id,idx),left=num(it.qty)-d;return`<tr><td>${esc(it.item)}</td><td>${esc((CFG.suppliers||[]).find(s=>s.id===it.sup)?.name||'')}</td><td class="n">${fmt(it.qty)} ${esc(it.unit||'')}</td><td class="n">${d} ${esc(it.unit||'')}</td><td class="n${left>0.001?' neg':''}">${left>0.001?fmt(left):'—'}</td></tr>`}).join('')}</tbody></table></div>`).join(''):`<p class="empty">No approved requisitions in the last 4 weeks.</p>`)}
+  $('#view').innerHTML=h;
+}
+function stField(t){const o=t.dataset.o,f=t.dataset.f,li=t.dataset.li;const obj=ST[o];if(!obj)return false;
+  if(li!=null){obj.lines[+li][f]=t.value;if(f==='item'){const it=sItem(t.value);obj.lines[+li].u=num(it?.pack)>1&&o==='recv'?'pack':'unit';return true}return f==='u'}
+  obj[f]=t.value;
+  if(o==='recv'&&f==='req'){const r=S.reqs[t.value];if(r){obj.sup=r.items?.[0]?.sup||obj.sup;obj.lines=(r.items||[]).map((it,idx)=>({item:matchItem(it.item),q:String(Math.max(0,num(it.qty)-delivered(t.value,idx))||''),u:'pack',reqLine:idx,ordered:`${it.item}: ${fmt(it.qty)} ${it.unit||''}`}))}else obj.lines=[{item:'',q:'',u:'pack'}];return true}
+  return f==='store'||f==='to';}
+async function saveRecv(){const R_=ST.recv,lines=R_.lines.filter(l=>l.item&&num(l.q)>0).map(l=>{const it=sItem(l.item);return{item:l.item,qty:toUnits(it,l.q,l.u),entered:{q:num(l.q),u:l.u},reqLine:l.reqLine??null}});
+  if(!R_.sup)return toast('Choose the supplier');if(!lines.length)return toast('Enter at least one item and quantity');
+  await write(()=>S.db.doc('stock/'+`${branch}_${R_.date}_${uid()}`).set({type:'receive',branch,date:R_.date,supplier:R_.sup,reqId:R_.req||'',ref:String(R_.ref||'').trim(),lines,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Delivery saved to the branch store');ST.recv=null;render()}
+async function saveIss(){const I=ST.iss,L=stockLevels(branch),lines=I.lines.filter(l=>l.item&&num(l.q)>0).map(l=>({item:l.item,qty:toUnits(sItem(l.item),l.q,l.u)}));
+  if(!lines.length)return toast('Enter at least one item and quantity');
+  const need={};for(const l of lines)need[l.item]=(need[l.item]||0)+l.qty;for(const[i,q]of Object.entries(need))if(q>lvl(L,'main',i)+1e-9)return toast(`Not enough ${sItem(i)?.name} in the branch store (${fmtQ(sItem(i),lvl(L,'main',i))})`);
+  await write(()=>S.db.doc('stock/'+`${branch}_${I.date}_${uid()}`).set({type:'issue',branch,date:I.date,to:I.to,lines,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),`Issued to ${I.to} store`);ST.iss=null;render()}
+async function saveCnt(){const K=ST.cnt,L=stockLevels(branch),lines=Object.entries(K.counts).filter(([,v])=>v!==''&&v!=null).map(([i,v])=>{const e=lvl(L,K.store,i);return{item:i,expected:e,counted:num(v),diff:num(v)-e}});
+  if(!lines.length)return toast('Enter at least one counted quantity');
+  await write(()=>S.db.doc('stock/'+`${branch}_${K.date}_${uid()}`).set({type:'count',branch,date:K.date,store:K.store,lines,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Stock-take saved');ST.cnt=null;render()}
+async function writeSaleStock(){if(!stockItems().length||S.odate!==S.date)return;const agg={};
+  for(const[oid,o]of Object.entries(S.orders)){if(o.branch!==branch||o.date!==S.date||o.status!=='Paid')continue;
+    for(const i of oItems(oid)){const it=stockItems().find(x=>x.soldAs&&String(x.soldAs).trim().toLowerCase()===String(i.item).trim().toLowerCase()&&(!(x.depts||[]).length||(x.depts||[]).includes(i.dept)));if(!it)continue;
+      const k=i.dept+'|'+it.id;agg[k]=(agg[k]||0)+num(i.qty)*(num(it.perSale)||1)}}
+  const lines=Object.entries(agg).map(([k,q])=>{const[store,item]=k.split('|');return{store,item,qty:q}});
+  try{await S.db.doc('stock/'+`sale_${branch}_${S.date}`).set({type:'sale',branch,date:S.date,lines,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()})}catch{toast('Sales saved, but stock could not be updated')}}
+function stockAction(a,t){
+  if(a==='stview'){ST.view=t.dataset.v;render()}
+  else if(a==='staddline'){ST[t.dataset.o].lines.push({item:'',q:'',u:t.dataset.o==='recv'?'pack':'unit'});render()}
+  else if(a==='stdelline'){ST[t.dataset.o].lines.splice(+t.dataset.li,1);if(!ST[t.dataset.o].lines.length)ST[t.dataset.o].lines.push({item:'',q:'',u:'unit'});render()}
+  else if(a==='strecv')saveRecv().catch(()=>{});
+  else if(a==='stiss')saveIss().catch(()=>{});
+  else if(a==='stcnt')saveCnt().catch(()=>{});
+  else if(a==='stdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return true}write(()=>S.db.doc('stock/'+t.dataset.id).delete(),'Movement deleted').catch(()=>{})}
+  else return false;return true;
+}
 
 /* ---------- Supplier orders ---------- */
 function orderGroups(){
@@ -309,7 +531,7 @@ function renderReports(){
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Week of</th><th>Branch</th><th>Department</th><th class="n">Sales basis</th><th class="n">Requisition</th><th class="n">% used</th><th class="n">Limit</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>${monthReqs.sort((a,b)=>a.week<b.week?-1:1).map(r=>{const k=check(r.branch,r.dept,r.items,r.week),sv=k.sv,t=k.total,over=k.over,oc=k.cs.filter(c=>c.over).map(c=>c.name);return`<tr><td>${nice(r.week)}</td><td>${esc(bname(r.branch))}</td><td>${esc(r.dept)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(t)}</td><td class="n${over?' neg':''}">${sv?(t/sv*100).toFixed(1)+'%':'—'}</td><td class="n">${pctTxt(k.l)}</td><td class="n">${k.balance==null?'—':sgn(k.balance)}${r.carry?`<br><small class="meta">${fmt(r.carry.amount)} carried</small>`:''}</td><td><span class="pill ${over?'warn':''}">${esc(stName(r.status))}${over?' · over':''}</span>${oc.length?`<br><small class="meta">${esc(oc.join(', '))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
   h+=`<h2>Day by day</h2>`;
   if(!docs.length)h+=`<p class="empty">Nothing recorded yet for this month.</p>`;
-  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th class="n">Sales</th><th class="n">Credit</th><th class="n">Received</th><th class="n">Difference</th><th>Notes</th></tr></thead><tbody>${docs.map(s=>{const t=totals(s);return`<tr class="click" data-act="openday" data-b="${esc(s.branch)}" data-d="${esc(s.date)}"><td>${nice(s.date)}</td><td>${esc(bname(s.branch))}</td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.credit)}</td><td class="n">${t.received==null?'—':fmt(t.received)}</td>${vcell(t.variance)}<td class="meta">${esc(s.notes||'')}</td></tr>`}).join('')}</tbody></table></div>`;
+  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th class="n">Sales</th><th class="n">Credit</th><th class="n">Received</th><th class="n">Difference</th><th>Notes</th></tr></thead><tbody>${docs.map(s=>{const t=totals(s);return`<tr class="click" data-act="openday" data-b="${esc(s.branch)}" data-d="${esc(s.date)}"><td>${nice(s.date)}${s.status==='Final'?'':' <span class="pill">Draft</span>'}</td><td>${esc(bname(s.branch))}</td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.credit)}</td><td class="n">${t.received==null?'—':fmt(t.received)}</td>${vcell(t.variance)}<td class="meta">${esc(s.notes||'')}</td></tr>`}).join('')}</tbody></table></div>`;
   $('#view').innerHTML=h;
 }
 
@@ -352,6 +574,17 @@ function renderSettings(){
   <div class="two">${Object.entries(SD.branches).map(([k,b])=>{const rp=SD.reqPay?.[k]||{main:k==='B'?'B':'A',topup:'D'},opts=v=>(SD.accounts?.length?SD.accounts:DEF.accounts).map(a=>`<option value="${esc(a.id)}"${a.id===v?' selected':''}>${esc(a.id)} · ${esc(a.name)}</option>`).join('');return`<div class="panel"><b>${esc(b.name)}</b><div class="two" style="gap:10px;margin-top:8px"><label>Paid from<select data-act="srp" data-k="${esc(k)}" data-f="main"${ro}>${opts(rp.main)}</select></label><label>Top-up from<select data-act="srp" data-k="${esc(k)}" data-f="topup"${ro}>${opts(rp.topup)}</select></label></div></div>`}).join('')}</div>
   <h2>Opening balances</h2><p class="meta">The balance of each account on a starting date, from the bank statement. The Banking tab then keeps a running balance.</p>
   <div class="two"><label>Balances as at<input type="date" data-act="sopd" value="${esc(SD.opening?.date||'')}"${ro}></label>${(SD.accounts?.length?SD.accounts:DEF.accounts).map(a=>`<label>Account ${esc(a.id)} balance<input inputmode="numeric" data-act="sopa" data-a="${esc(a.id)}" value="${SD.opening?.amounts?.[a.id]!=null?fmt(SD.opening.amounts[a.id]):''}" style="text-align:right"${ro}></label>`).join('')}</div>
+  <h2>Customer receipt</h2><p class="meta">Shown at the top and bottom of the receipt printed for customers. The logo is shrunk to fit a slip printer.</p>
+  <div class="two"><label>Business name on receipt<input data-act="srcpt" data-f="name" value="${esc(SD.receipt?.name||'')}" placeholder="e.g. Nabisere"${ro}></label>
+  <label>Logo<input type="file" accept="image/*" data-act="slogo"${ro}></label>
+  <label>Header lines (address, phone, TIN)<textarea data-act="srcpt" data-f="header" rows="3"${ro}>${esc(SD.receipt?.header||'')}</textarea></label>
+  <label>Footer<textarea data-act="srcpt" data-f="footer" rows="3" placeholder="Thank you for your visit!"${ro}>${esc(SD.receipt?.footer||'')}</textarea></label></div>
+  ${SD.receipt?.logo?`<div class="actions"><img src="${esc(SD.receipt.logo)}" alt="Logo" style="max-width:140px;max-height:90px;background:#fff;padding:6px;border-radius:8px"><button class="sm" data-act="rmlogo"${ro}>Remove logo</button></div>`:''}
+  <h2>Stock items</h2><p class="meta">Items kept in the stores. <b>Unit</b> is what is counted and sold (bottle, portion). <b>Bought as</b> and <b>pack size</b> convert deliveries, e.g. crate × 24, or kg × 4 portions. <b>Sold as</b> is the price-list item that deducts it, and <b>per sale</b> how many units one sale uses. Minimums trigger low-stock alerts.</p>
+  ${(SD.stock||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Unit</th><th>Bought as</th><th class="n">Pack size</th><th>Departments</th><th>Sold as (price list)</th><th class="n">Per sale</th><th class="n">Min branch store</th><th class="n">Min dept store</th><th></th></tr></thead><tbody>${SD.stock.map((x,si)=>`<tr><td><input data-act="sst" data-si="${si}" data-f="name" value="${esc(x.name)}" placeholder="e.g. Nile Special" style="min-width:140px"${ro}></td><td><input data-act="sst" data-si="${si}" data-f="unit" value="${esc(x.unit)}" placeholder="bottle" style="width:90px"${ro}></td><td><input data-act="sst" data-si="${si}" data-f="packUnit" value="${esc(x.packUnit)}" placeholder="crate" style="width:90px"${ro}></td><td class="n"><input inputmode="decimal" data-act="sst" data-si="${si}" data-f="pack" value="${esc(x.pack??'')}" style="width:70px;text-align:right"${ro}></td><td><div class="chk">${allD.map(d=>`<label><input type="checkbox" data-act="sstd" data-si="${si}" data-d="${esc(d)}"${(x.depts||[]).includes(d)?' checked':''}${ro}>${esc(d)}</label>`).join('')}</div></td><td><input data-act="sst" data-si="${si}" data-f="soldAs" list="menuitems" value="${esc(x.soldAs)}" style="min-width:130px"${ro}></td><td class="n"><input inputmode="decimal" data-act="sst" data-si="${si}" data-f="perSale" value="${esc(x.perSale??1)}" style="width:60px;text-align:right"${ro}></td><td class="n"><input inputmode="decimal" data-act="sst" data-si="${si}" data-f="minMain" value="${esc(x.minMain??'')}" style="width:70px;text-align:right"${ro}></td><td class="n"><input inputmode="decimal" data-act="sst" data-si="${si}" data-f="minDept" value="${esc(x.minDept??'')}" style="width:70px;text-align:right"${ro}></td><td><button class="sm" data-act="delstock" data-si="${si}"${ro}>Remove</button></td></tr>`).join('')}</tbody></table></div><datalist id="menuitems">${[...new Set(Object.values(SD.menu||{}).flat().map(m=>m.name))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`:`<p class="empty">No stock items yet.</p>`}
+  <div class="actions"><button class="sm" data-act="addstock"${ro}>+ Add stock item</button></div>
+  <h2>Price list for customer orders</h2><p class="meta">One item per line: name, then a comma, then the price. For example <code>Nile Special, 5000</code>. Staff choose from this list when they take an order.</p>
+  <div class="two">${Object.entries(SD.branches).flatMap(([k,b])=>b.depts.map(d=>`<label>${esc(b.name)} · ${esc(d)}<textarea data-act="smenu" data-key="${esc(k+'|'+d)}" rows="5"${ro}>${esc((SD.menu?.[k+'|'+d]||[]).map(x=>x.name+', '+x.price).join('\n'))}</textarea></label>`)).join('')}</div>
   <h2>Other expense types</h2><p class="meta">The kinds of monthly expenses (for example rent, salaries, electricity). One per line. They appear as choices on the Other expenses tab.</p>
   <textarea data-act="sexp" rows="5"${ro}>${esc((SD.expTypes||[]).join('\n'))}</textarea>`;
   h+=`<h2>Suppliers</h2><p class="meta">Tick every department a supplier serves — for example, the drinking water supplier ticks both Bar and Accommodation. Their items are then combined into one order.</p>`;
@@ -363,12 +596,13 @@ function renderSettings(){
 async function saveCfg(){
   for(const b of Object.values(SD.branches)){if(!b.depts.length||!b.methods.length)return toast('Each branch needs departments and payment methods')}
   SD.suppliers=SD.suppliers.filter(s=>String(s.name||'').trim());
+  SD.stock=(SD.stock||[]).filter(x=>String(x.name||'').trim()).map(x=>({...x,name:String(x.name).trim(),unit:String(x.unit||'unit').trim()||'unit',pack:num(x.pack)||1,perSale:num(x.perSale)||1}));
   for(const k of Object.keys(SD.cats||{})){SD.cats[k]=SD.cats[k].filter(c=>String(c.name||'').trim());if(!SD.cats[k].length)delete SD.cats[k]}
   await write(()=>S.db.doc('config/main').set(SD),'Settings saved');dirty=false;render();
 }
 
 /* ---------- Other expenses (monthly) ---------- */
-let EX={},DP={},TR={};
+let EX={},DP={};
 const PERIODS=['Start / end of month','Mid-month'];
 const pIdx=p=>Math.max(0,PERIODS.indexOf(p));
 const runKey=(m,p)=>m+'|'+pIdx(p);
@@ -441,12 +675,10 @@ function bankRows(){
   for(const d of deps)row(d.branch,d.account).dep+=num(d.amount);
   return{rows:Object.values(rows).sort((x,y)=>x.a<y.a?-1:x.a>y.a?1:x.b<y.b?-1:1),deps,bs};
 }
-function trList(){const bs=S.bb==='all'?allowedB():[S.bb].filter(b=>allowedB().includes(b));return Object.entries(S.trs).map(([id,t])=>({id,...t})).filter(t=>bs.includes(t.branch)&&t.date>=S.bfrom&&t.date<=S.bto).sort((a,b)=>a.date<b.date?-1:1)}
 function renderBank(){
   if(!DP.date)DP={date:today,branch:allowedB().includes(branch)?branch:allowedB()[0],account:'',amount:'',ref:'',note:''};
-  if(!TR.date)TR={date:today,branch:allowedB().includes(branch)?branch:allowedB()[0],from:'',to:'',amount:'',ref:'',note:''};
   if(!S.admin){
-    const since=addDays(today,-14),mine=[...Object.values(S.deps).map(d=>({...d,kind:'Deposit',what:`into ${d.account} · ${acctName(d.account)}`})),...Object.values(S.trs).map(t=>({...t,kind:'Transfer',what:`${t.from} → ${t.to}`}))].filter(x=>allowedB().includes(x.branch)&&x.date>=since).sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:(b.at||0)-(a.at||0));
+    const since=addDays(today,-14),mine=[...Object.values(S.deps).map(d=>({...d,kind:'Deposit',what:`into ${d.account} · ${acctName(d.account)}`}))].filter(x=>allowedB().includes(x.branch)&&x.date>=since).sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:(b.at||0)-(a.at||0));
     $('#view').innerHTML=bankForms()+`<h2>Recorded by your branch in the last 14 days</h2>`+(mine.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Account</th><th>Slip / reference</th><th class="n">Amount</th><th>Note</th></tr></thead><tbody>${mine.map(x=>`<tr><td>${nice(x.date)}</td><td>${x.kind}</td><td>${esc(x.what)}</td><td>${esc(x.ref)}</td><td class="n">${fmt(x.amount)}</td><td class="meta">${esc(x.note)}</td></tr>`).join('')}</tbody></table></div><p class="meta">To correct a mistake, ask the operations manager to delete the entry, then record it again.</p>`:`<p class="empty">Nothing recorded in the last 14 days.</p>`);
     return;
   }
@@ -458,11 +690,10 @@ function renderBank(){
   <h2>By account</h2>`;
   if(!rows.length)h+=`<p class="empty">Nothing to bank in these dates yet.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Branch</th><th class="n">From sales</th><th class="n">Credit payments</th><th class="n">Should be banked</th><th class="n">Deposited</th><th class="n">Difference</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.a)}</b> · ${esc(acctName(r.a))}<br><small class="meta">${esc(Object.keys(r.parts).join(', '))}</small></td><td>${esc(bname(r.b))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.credit)}</td><td class="n b">${fmt(r.sales+r.credit)}</td><td class="n">${fmt(r.dep)}</td>${vcell(r.dep-r.sales-r.credit)}</tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Total</th><td class="n">${fmt(T(r=>r.sales))}</td><td class="n">${fmt(T(r=>r.credit))}</td><td class="n">${fmt(exp)}</td><td class="n">${fmt(dep)}</td>${vcell(dep-exp)}</tr></tfoot></table></div>`;
-  if(S.admin&&allowedB().length>1){const fl=acctFlows();h+=`<h2>Account balances by the app's records</h2><p class="meta">${CFG.opening?.date?`Since ${longd(CFG.opening.date)}, starting from the opening balances in Settings.`:'Set opening balances in Settings to make these match the bank.'} Money in is deposits and transfers in; money out is transfers out, requisition payments and other expenses marked paid.</p><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th class="n">Opening</th><th class="n">Deposits</th><th class="n">Transfers in / out</th><th class="n">Requisitions paid</th><th class="n">Other expenses paid</th><th class="n">Balance</th></tr></thead><tbody>${accts().map(a=>{const x=fl[a.id];return`<tr><td><b>${esc(a.id)}</b> · ${esc(a.name)}</td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.dep)}</td><td class="n">+${fmt(x.tin)} / −${fmt(x.tout)}</td><td class="n">${fmt(x.req)}</td><td class="n">${fmt(x.exp)}</td><td class="n b${x.bal<0?' neg':''}">${fmt(x.bal)}</td></tr>`}).join('')}</tbody></table></div>`}
+  if(S.admin&&allowedB().length>1){const fl=acctFlows();h+=`<h2>Account balances by the app's records</h2><p class="meta">${CFG.opening?.date?`Since ${longd(CFG.opening.date)}, starting from the opening balances in Settings.`:'Set opening balances in Settings to make these match the bank.'} Money in is deposits recorded; money out is requisition payments and other expenses marked paid.</p><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th class="n">Opening</th><th class="n">Deposits</th><th class="n">Requisitions paid</th><th class="n">Other expenses paid</th><th class="n">Balance</th></tr></thead><tbody>${accts().map(a=>{const x=fl[a.id];return`<tr><td><b>${esc(a.id)}</b> · ${esc(a.name)}</td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.dep)}</td><td class="n">${fmt(x.req)}</td><td class="n">${fmt(x.exp)}</td><td class="n b${x.bal<0?' neg':''}">${fmt(x.bal)}</td></tr>`}).join('')}</tbody></table></div>`}
   h+=`<h2>Deposits</h2>`;
   if(!deps.length)h+=`<p class="empty">No deposits recorded in these dates.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>Account</th><th>Slip / reference</th><th class="n">Amount</th><th>Note</th><th></th></tr></thead><tbody>${deps.map(d=>`<tr><td>${nice(d.date)}</td><td>${esc(bname(d.branch))}</td><td>${esc(d.account)} · ${esc(acctName(d.account))}</td><td>${esc(d.ref)}</td><td class="n">${fmt(d.amount)}</td><td class="meta">${esc(d.note)}</td><td>${S.admin?`<button class="sm" data-act="deldep" data-id="${esc(d.id)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
-  const trs=trList();h+=`<h2>Transfers between accounts</h2>`+(trs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>From</th><th>To</th><th>Reference</th><th class="n">Amount</th><th>Note</th><th></th></tr></thead><tbody>${trs.map(t=>`<tr><td>${nice(t.date)}</td><td>${esc(bname(t.branch))}</td><td>${esc(t.from)}</td><td>${esc(t.to)}</td><td>${esc(t.ref)}</td><td class="n">${fmt(t.amount)}</td><td class="meta">${esc(t.note)}</td><td><button class="sm" data-act="deltr" data-id="${esc(t.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No transfers recorded in these dates.</p>`);
   h+=bankForms();
   $('#view').innerHTML=h;
 }
@@ -473,24 +704,7 @@ function bankForms(){return`<h2>Record a bank deposit</h2><div class="panel" sty
   <label>Amount (UGX)<input inputmode="numeric" data-act="dp" data-f="amount" value="${esc(DP.amount)}" style="text-align:right"></label>
   <label>Deposit slip / reference<input data-act="dp" data-f="ref" value="${esc(DP.ref)}"></label>
   <label>Note<input data-act="dp" data-f="note" value="${esc(DP.note)}" placeholder="e.g. Bar & kitchen cash 1–3 Dec"></label></div>
-  <div class="actions" style="margin:0"><button class="pri" data-act="adddep"${noWrite()}>Save deposit</button></div></div>
-  <h2>Record a transfer between accounts</h2><div class="panel" style="display:grid;gap:12px;max-width:820px"><div class="two" style="gap:12px">
-  <label>Date<input type="date" data-act="tr" data-f="date" value="${esc(TR.date)}" max="${today}"></label>
-  <label>Branch<select data-act="tr" data-f="branch">${allowedB().map(b=>`<option value="${esc(b)}"${b===TR.branch?' selected':''}>${esc(bname(b))}</option>`).join('')}</select></label>
-  <label>From account<select data-act="tr" data-f="from">${acctOpts(TR.from)}</select></label>
-  <label>To account<select data-act="tr" data-f="to">${acctOpts(TR.to)}</select></label>
-  <label>Amount (UGX)<input inputmode="numeric" data-act="tr" data-f="amount" value="${esc(TR.amount)}" style="text-align:right"></label>
-  <label>Reference<input data-act="tr" data-f="ref" value="${esc(TR.ref)}"></label></div>
-  <label>Note<input data-act="tr" data-f="note" value="${esc(TR.note)}" placeholder="e.g. Top-up for Kitchen requisition"></label>
-  <div class="actions" style="margin:0"><button class="pri" data-act="addtr"${noWrite()}>Save transfer</button></div></div>`}
-async function addTransfer(){
-  const t=TR,amount=num(t.amount);
-  if(!allowedB().includes(t.branch))return toast('Choose a branch');
-  if(!t.from||!t.to)return toast('Choose both accounts');if(t.from===t.to)return toast('The two accounts must be different');
-  if(!(amount>0))return toast('Enter the amount transferred');
-  await write(()=>S.db.doc('transfers/'+`${t.branch}_${t.date}_${uid()}`).set({branch:t.branch,date:t.date,from:t.from,to:t.to,amount,ref:String(t.ref||'').trim(),note:String(t.note||'').trim(),by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Transfer saved');
-  TR={...TR,amount:'',ref:'',note:''};render();
-}
+  <div class="actions" style="margin:0"><button class="pri" data-act="adddep"${noWrite()}>Save deposit</button></div></div>`}
 async function addDeposit(){
   const d=DP,amount=num(d.amount);
   if(!allowedB().includes(d.branch))return toast('Choose a branch');
@@ -513,8 +727,7 @@ function pdfBank(){
   makePdf(P=>{
     ptitle(P,'Banking summary',`${longd(S.bfrom)} to ${longd(S.bto)}   |   ${S.bb==='all'?'All branches':bname(S.bb)}   |   amounts in UGX`);
     ptable(P,['Account','Branch','From sales','Credit payments','Should be banked','Deposited','Difference'],rows.map(r=>[r.a+' - '+acctName(r.a),bname(r.b),fmt(r.sales),fmt(r.credit),fmt(r.sales+r.credit),fmt(r.dep),sgn(r.dep-r.sales-r.credit)]),['Total','',fmt(rows.reduce((a,r)=>a+r.sales,0)),fmt(rows.reduce((a,r)=>a+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.sales+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.dep,0)),sgn(rows.reduce((a,r)=>a+r.dep-r.sales-r.credit,0))],2);
-    if(S.admin&&allowedB().length>1){const fl=acctFlows();psub(P,'Account balances by the app\'s records'+(CFG.opening?.date?' (since '+longd(CFG.opening.date)+')':''));ptable(P,['Account','Opening','Deposits','Transfers in','Transfers out','Requisitions paid','Other expenses','Balance'],accts().map(a=>{const x=fl[a.id];return[a.id+' - '+a.name,fmt(x.open),fmt(x.dep),fmt(x.tin),fmt(x.tout),fmt(x.req),fmt(x.exp),fmt(x.bal)]}),null,1)}
-    {const trs=trList();if(trs.length){psub(P,'Transfers between accounts');ptable(P,['Date','Branch','From','To','Reference','Amount','Note'],trs.map(t=>[longd(t.date),bname(t.branch),t.from,t.to,t.ref||'',fmt(t.amount),t.note||'']),null,[5])}}
+    if(S.admin&&allowedB().length>1){const fl=acctFlows();psub(P,'Account balances by the app\'s records'+(CFG.opening?.date?' (since '+longd(CFG.opening.date)+')':''));ptable(P,['Account','Opening','Deposits','Requisitions paid','Other expenses','Balance'],accts().map(a=>{const x=fl[a.id];return[a.id+' - '+a.name,fmt(x.open),fmt(x.dep),fmt(x.req),fmt(x.exp),fmt(x.bal)]}),null,1)}
     if(deps.length){psub(P,'Deposits');ptable(P,['Date','Branch','Account','Slip / reference','Amount','Note'],deps.map(d=>[longd(d.date),bname(d.branch),d.account,d.ref||'',fmt(d.amount),d.note||'']),null,[4])}
     psign(P,['Prepared by','Checked by (operations manager)']);
   },`Banking summary ${S.bfrom} to ${S.bto}`,rows.length?'':'Nothing to bank in these dates');
@@ -541,6 +754,9 @@ async function makePdf(build,filename,empty){
   build(P);
   const n=doc.getNumberOfPages(),stamp=new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
   for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text(`Branch sales desk  |  printed ${stamp}  |  page ${i} of ${n}`,40,doc.internal.pageSize.getHeight()-26)}
+  await outputPdf(doc,filename);
+}
+async function outputPdf(doc,filename){
   try{const url=URL.createObjectURL(doc.output('blob'));const w=window.open(url,'_blank');if(!w){const a=document.createElement('a');a.href=url;a.download=fname(filename)+'.pdf';document.body.appendChild(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),60000);toast('PDF opened — use Print or Share to print it')}
   catch{toast('Could not create the PDF')}
 }
@@ -586,9 +802,10 @@ function pdfOrders(only){
 
 /* ---------- plumbing ---------- */
 async function write(fn,msg){if(!S.db)return toast('Not connected yet');try{await fn();toast(msg)}catch(e){if(e?.code==='permission-denied')toast('You do not have permission to change this');else if(e?.code==='resource-exhausted')toast('Daily free limit reached — try again tomorrow');else toast('Could not save — check your connection and try again');throw e}}
-const views={daily:renderDaily,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
-function render(){if(!S.me)return;if(!S.admin)branch=S.me.branch;for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+S.tab);if(!CFG.branches[branch])branch=Object.keys(CFG.branches)[0];views[S.tab]()}
-function route(){const t=location.hash.slice(1);S.tab=views[t]&&(t!=='team'||S.admin)?t:'daily';D=R=SD=null;dirty=false;render()}
+const views={daily:renderDaily,cust:renderCust,stores:renderStores,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
+function lowBadge(){const e=document.getElementById('storestab');if(!e)return;let n=0;try{if(stockItems().length)n=allowedB().reduce((a,b)=>a+lowList(b).length,0)}catch{}e.textContent='Stores'+(n?` (${n} low)`:'')}
+function render(){if(!S.me)return;if(!S.admin)branch=S.me.branch;lowBadge();for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+S.tab);if(!CFG.branches[branch])branch=Object.keys(CFG.branches)[0];views[S.tab]()}
+function route(){const t=location.hash.slice(1);const lim={staff:['cust','settings'],store:['stores','settings']}[S.me?.role],ok=lim?lim.includes(t):(t!=='team'||S.admin);S.tab=views[t]&&ok?t:(lim?lim[0]:'daily');D=R=SD=null;dirty=false;render()}
 const mark=()=>{dirty=true;const dd=$('#dirty');if(dd)dd.hidden=false};
 
 const V=$('#view');
@@ -597,6 +814,15 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='rec'){const m=c.methods[t.dataset.mi];if(t.value.trim()==='')delete D.received[m];else D.received[m]=num(t.value);mark();recalcDaily()}
   else if(a==='cr'){const x=D.credits[t.dataset.ci];x[t.dataset.f]=t.dataset.f==='amt'?num(t.value):t.value;mark();recalcDaily()}
   else if(a==='notes'){D.notes=t.value;mark()}
+  else if(a==='ncr'){S.ncr??={};S.ncr[t.dataset.f]=t.value}
+  else if(a==='stf'){stField(t)}
+  else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fmt(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
+  else if(a==='srcpt'){SD.receipt=clone(SD.receipt||{});SD.receipt[t.dataset.f]=t.value;mark()}
+  else if(a==='sst'){SD.stock=clone(SD.stock||[]);const x=SD.stock[t.dataset.si];x[t.dataset.f]=['pack','perSale','minMain','minDept'].includes(t.dataset.f)?num(t.value):t.value;mark()}
+  else if(a==='on'){OS[t.dataset.f]=t.value}
+  else if(a==='oi'&&!['dept','item'].includes(t.dataset.f)){OS[t.dataset.f]=t.value}
+  else if(a==='op'&&t.dataset.f==='pamt'){OS.pamt=t.value}
+  else if(a==='smenu'){SD.menu=clone(SD.menu||{});SD.menu[t.dataset.key]=t.value.split('\n').map(l=>{const m=l.match(/^(.*?)[,;\t]\s*([\d,. ]+)\s*$/);return m?{name:m[1].trim(),price:num(m[2])}:{name:l.trim(),price:0}}).filter(x=>x.name);mark()}
   else if(a==='it'){const it=R.items[t.dataset.ii];it[t.dataset.f]=t.dataset.f==='price'?num(t.value):t.value;mark();recalcReq()}
   else if(a==='rnote'){R.note=t.value;mark()}
   else if(a==='sb'){const b=SD.branches[t.dataset.k],f=t.dataset.f;if(f==='name')b.name=t.value;mark()}
@@ -606,13 +832,19 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='sexp'){SD.expTypes=t.value.split('\n').map(s=>s.trim()).filter(Boolean);mark()}
   else if(a==='ex'){EX[t.dataset.f]=t.value}
   else if(a==='dp'){DP[t.dataset.f]=t.value}
-  else if(a==='tr'){TR[t.dataset.f]=t.value}
   else if(a==='sc'){const c=SD.cats[t.dataset.key][t.dataset.ci];c[t.dataset.f]=t.dataset.f==='pct'?num(t.value):t.value;mark()}
   else if(a==='ss'){SD.suppliers[t.dataset.si][t.dataset.f]=t.value;mark()}
 });
 V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   if(a==='branch'){branch=t.value;ls.set('br',branch);D=R=null;render()}
   else if(a==='date'){S.date=t.value||today;D=null;render()}
+  else if(a==='stf'){if(stField(t))render()}
+  else if(a==='slogo'){const f=t.files?.[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,360/im.width),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);SD.receipt=clone(SD.receipt||{});SD.receipt.logo=cv.toDataURL('image/png');SD.receipt.logoW=cv.width;SD.receipt.logoH=cv.height;mark();renderSettings();toast('Logo added — press Save settings')};im.onerror=()=>toast('That image could not be read');im.src=rd.result};rd.readAsDataURL(f)}
+  else if(a==='sstd'){SD.stock=clone(SD.stock||[]);const x=SD.stock[t.dataset.si];x.depts??=[];x.depts=t.checked?[...new Set([...x.depts,t.dataset.d])]:x.depts.filter(d=>d!==t.dataset.d);mark()}
+  else if(a==='cdate'){S.cdate=t.value||today;OS.sel='';render()}
+  else if(a==='ncr'&&t.dataset.f==='dept'){S.ncr??={};S.ncr.dept=t.value}
+  else if(a==='oi'&&['dept','item'].includes(t.dataset.f)){OS[t.dataset.f]=t.value;if(t.dataset.f==='dept')OS.item='';render()}
+  else if(a==='op'&&t.dataset.f==='pm'){OS.pm=t.value;render()}
   else if(a==='week'){S.week=monday(t.value||today);R=null;render()}
   else if(a==='rdept'){S.rdept=t.value;R=null;render()}
   else if(a==='ob'){S.ob=t.value;render()}else if(a==='rb'){S.rb=t.value;render()}
@@ -624,16 +856,19 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='smap'){SD.bankMap??={};SD.bankMap[t.dataset.key]=t.value;mark()}
   else if(a==='bfrom'){S.bfrom=t.value||S.bfrom;render()}else if(a==='bto'){S.bto=t.value||S.bto;render()}else if(a==='bb'){S.bb=t.value;render()}
   else if(a==='emonth'){S.em=t.value||S.em;render()}else if(a==='eperiod'){S.ep=t.value;EX={};render()}else if(a==='eb'){S.eb=t.value;render()}
-  else if(a==='ex'){EX[t.dataset.f]=t.value;if(t.dataset.f==='branch'){EX.dept='';render()}}else if(a==='dp'){DP[t.dataset.f]=t.value}else if(a==='tr'){TR[t.dataset.f]=t.value}
+  else if(a==='ex'){EX[t.dataset.f]=t.value;if(t.dataset.f==='branch'){EX.dept='';render()}}else if(a==='dp'){DP[t.dataset.f]=t.value}
   else if(a==='basis'){SD.basis=t.value;mark()}
   else if(a==='sdep'){const s=SD.suppliers[t.dataset.si];s.depts??=[];s.depts=t.checked?[...new Set([...s.depts,t.dataset.d])]:s.depts.filter(x=>x!==t.dataset.d);mark()}
   else if(a==='cr'&&t.dataset.f==='dept'){D.credits[t.dataset.ci].dept=t.value;mark();recalcDaily()}
 });
 V.addEventListener('focusout',e=>{const t=e.target;if(['amt','rec'].includes(t.dataset.act)||(t.dataset.f==='amt'||t.dataset.f==='price')){if(t.value.trim()!=='')t.value=fmt(num(t.value))}});
 V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.tagName==='INPUT'||t.tagName==='SELECT')return;const a=t.dataset.act;
-  if(a==='addcr'){D.credits.push({id:uid(),cust:'',dept:CFG.branches[branch].depts[0],amt:0});mark();renderDaily();const d=$('#dirty');if(d)d.hidden=false}
+  if(orderAction(a,t))return;
+  if(stockAction(a,t))return;
+  if(a==='addcr')addCredit();
   else if(a==='delcr'){const x=D.credits[t.dataset.ci];if((x.payments||[]).length)return toast('This credit sale already has payments');D.credits.splice(t.dataset.ci,1);mark();renderDaily();$('#dirty').hidden=false}
-  else if(a==='savedaily')saveDaily().catch(()=>{});
+  else if(a==='savedaily'){if(t.dataset.st==='Final'&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to confirm final save';return}saveDaily(t.dataset.st).catch(()=>{})}
+  else if(a==='reopenday')write(()=>S.db.doc('sales/'+branch+'_'+S.date).update({status:'Draft'}),'Day reopened').catch(()=>{});
   else if(a==='addit'){R.items.push({item:'',sup:'',qty:'',unit:'',price:0});mark();renderReqs();$('#dirty').hidden=false}
   else if(a==='delit'){R.items.splice(t.dataset.ii,1);mark();renderReqs();$('#dirty').hidden=false}
   else if(a==='savereq')saveReq(t.dataset.st).catch(()=>{});
@@ -649,8 +884,6 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='expst')write(()=>S.db.doc('expenses/'+t.dataset.id).update({status:t.dataset.st,decidedBy:S.me?.email||'',decidedAt:Date.now()}),'Marked '+t.dataset.st.toLowerCase()).catch(()=>{});
   else if(a==='delexp'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('expenses/'+t.dataset.id).delete(),'Expense deleted').catch(()=>{})}
   else if(a==='adddep')addDeposit().catch(()=>{});
-  else if(a==='addtr')addTransfer().catch(()=>{});
-  else if(a==='deltr'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('transfers/'+t.dataset.id).delete(),'Transfer deleted').catch(()=>{})}
   else if(a==='deldep'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('deposits/'+t.dataset.id).delete(),'Deposit deleted').catch(()=>{})}
   else if(a==='pdfexp')pdfExpenses();
   else if(a==='payexp')payExpense(t.dataset.id).catch(()=>{});
@@ -662,6 +895,9 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='pdforders')pdfOrders();
   else if(a==='pdforder')pdfOrders(t.dataset.k);
   else if(a==='pay')pay(t.dataset.id,+t.dataset.i).catch(()=>{});
+  else if(a==='rmlogo'){SD.receipt=clone(SD.receipt||{});delete SD.receipt.logo;mark();renderSettings()}
+  else if(a==='addstock'){SD.stock=clone(SD.stock||[]);SD.stock.push({id:uid(),name:'',unit:'',packUnit:'',pack:1,depts:[],soldAs:'',perSale:1,minMain:0,minDept:0});mark();renderSettings()}
+  else if(a==='delstock'){SD.stock=clone(SD.stock||[]);SD.stock.splice(+t.dataset.si,1);mark();renderSettings()}
   else if(a==='addsup'){SD.suppliers.push({id:uid(),name:'',phone:'',depts:[]});mark();renderSettings()}
   else if(a==='delsup'){SD.suppliers.splice(t.dataset.si,1);mark();renderSettings()}
   else if(a==='savecfg')saveCfg().catch(()=>{});
@@ -681,12 +917,12 @@ function makeDb(){
   const coll=(p,cons=[])=>({where:(a,o,v)=>coll(p,[...cons,F.where(a,o,v)]),onSnapshot:(n,e)=>F.onSnapshot(F.query(F.collection(fs,p),...cons),s=>n({docs:s.docs.map(wrapDoc),metadata:s.metadata}),e)});
   return{doc,collection:coll};
 }
-let unsubs=[];
+let unsubs=[],ordUnsubs=[];
 function phoneKey(v){let d=String(v||'').replace(/\D/g,'');if(d.startsWith('0')&&d.length===10)d='256'+d.slice(1);else if(d.length===9&&/^7/.test(d))d='256'+d;return /^\d{11,15}$/.test(d)?d:''}
 const phoneShow=k=>k?('+'+k).replace(/^\+256(\d{3})(\d{6})$/,'+256 $1 $2'):'';
 async function toEmail(v){v=String(v||'').trim();if(v.includes('@'))return v.toLowerCase();const k=phoneKey(v);if(!k)return null;try{const s=await S.db0.doc('phones/'+k).get();return s.exists?String(s.data().email||'').toLowerCase()||null:null}catch{return null}}
 function showLogin(msg){
-  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.sales={};S.reqs={};S.exps={};S.deps={};S.trs={};S.access={};
+  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.sales={};S.reqs={};S.exps={};S.deps={};S.stock={};S.orders={};S.oitems={};S.opays={};ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.odate=null;S.access={};
   $('#nav').hidden=true;$('#who').textContent='';
   $('#view').innerHTML=`<div class="panel" style="max-width:420px;margin:8vh auto 0"><h2 style="margin-top:0">Sign in</h2>
   <p class="meta" style="margin-top:0">Use your phone number or email, and the password the operations manager gave you.</p>
@@ -707,11 +943,11 @@ async function startSession(user){
   let acc=null;try{const s=await S.db.doc('access/'+em).get();if(s.exists)acc=s.data()}catch{}
   if(!acc&&em===opsEmail){acc={name:'Operations manager',email:em,role:'ops',branch:''};try{await S.db.doc('access/'+em).set({...acc,addedAt:Date.now()})}catch{}}
   if(!acc){await FB.AU.signOut(FB.auth);showLogin('This account has not been given access yet. Ask the operations manager to add you on the Team page.');return}
-  S.me={email:em,name:acc.name||em,role:acc.role==='ops'?'ops':'manager',branch:acc.branch||'',phone:acc.phone||''};
+  S.me={email:em,name:acc.name||em,role:acc.role==='ops'?'ops':acc.role==='staff'?'staff':acc.role==='store'?'store':'manager',branch:acc.branch||'',phone:acc.phone||''};
   S.admin=S.me.role==='ops';S.canWrite=true;
   if(!S.admin){if(!CFG.branches[S.me.branch]){await FB.AU.signOut(FB.auth);showLogin('Your account has no branch set. Ask the operations manager to fix it on the Team page.');return}branch=S.me.branch}
-  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;$('#settab').textContent=S.admin?'Settings':'My account';
-  $('#who').innerHTML=`<span>${esc(S.me.name)}${S.admin?' · operations':' · '+esc(bname(S.me.branch))}</span><button class="sm" id="signout">Sign out</button>`;
+  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;$('#settab').textContent=S.admin?'Settings':'My account';{const lim={staff:['custtab','settab'],store:['storestab','settab']}[S.me.role];for(const a of document.querySelectorAll('#nav a'))if(a.id!=='teamtab')a.hidden=!!lim&&!lim.includes(a.id)}
+  $('#who').innerHTML=`<span>${esc(S.me.name)}${S.admin?' · operations':(S.me.role==='staff'?' · staff, ':S.me.role==='store'?' · storekeeper, ':' · ')+esc(bname(S.me.branch))}</span><button class="sm" id="signout">Sign out</button>`;
   $('#signout').addEventListener('click',()=>FB.AU.signOut(FB.auth));
   const timer=setTimeout(()=>banner('Data cannot be reached yet — check the internet connection.'),10000);
   const settle=()=>{clearTimeout(timer);if($('#banner').textContent.startsWith('Data cannot'))banner('')};
@@ -719,11 +955,17 @@ async function startSession(user){
   const rerender=()=>{if(!dirty)render()};
   unsubs.push(S.db.doc('config/main').onSnapshot(s=>{settle();if(s.exists){const d=s.data();CFG={...clone(DEF),...clone(d)};for(const b of Object.keys(DEF.branches))CFG.branches[b]??=clone(DEF.branches[b]);CFG.suppliers=Array.isArray(CFG.suppliers)?CFG.suppliers:[]}if(S.tab!=='settings')SD=null;rerender()},fail));
   const scoped=c=>S.admin?S.db.collection(c):S.db.collection(c).where('branch','==',S.me.branch);
+  subOrders=d=>{if(S.odate===d)return;S.odate=d;ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.orders={};S.oitems={};S.opays={};
+    for(const[c,k]of[['orders','orders'],['orderItems','oitems'],['orderPays','opays']]){let q=S.db.collection(c).where('date','==',d);if(!S.admin)q=q.where('branch','==',S.me.branch);
+      ordUnsubs.push(q.onSnapshot(s=>{const o={};for(const x of s.docs)o[x.id]=x.data();S[k]=o;rerender()},fail))}};
+  if(S.me.role==='staff'){route();setTimeout(()=>loadLib().catch(()=>{}),1500);return}
+  const subTo=(c,k)=>unsubs.push(scoped(c).onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S[k]=o;rerender()},fail));
+  subTo('stock','stock');
+  if(S.me.role==='store'){subTo('reqs','reqs');route();return}
   unsubs.push(scoped('sales').onSnapshot(s=>{settle();const o={};for(const d of s.docs)o[d.id]=d.data();S.sales=o;rerender()},fail));
   unsubs.push(scoped('reqs').onSnapshot(s=>{settle();const o={};for(const d of s.docs)o[d.id]=d.data();S.reqs=o;rerender()},fail));
   unsubs.push(scoped('expenses').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.exps=o;rerender()},fail));
   unsubs.push(scoped('deposits').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.deps=o;rerender()},fail));
-  unsubs.push(scoped('transfers').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.trs=o;rerender()},fail));
   if(S.admin)unsubs.push(S.db.collection('access').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.access=o;if(S.tab==='team'&&!dirty)render()},()=>{}));
   route();
   setTimeout(()=>loadLib().catch(()=>{}),1500);
@@ -735,11 +977,11 @@ const SUGGEST=[{name:'Immaculate Namubiru',branch:'A'},{name:'Priscilla Namayanj
 function renderTeam(){
   const people=Object.values(S.access).sort((a,b)=>(a.role===b.role?String(a.name).localeCompare(b.name):a.role==='ops'?-1:1));
   const missing=SUGGEST.filter(p=>!people.some(x=>String(x.name).toLowerCase()===p.name.toLowerCase()));
-  let h=`<h2>People with access</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Phone (for sign-in)</th><th>Role</th><th>Branch</th><th></th></tr></thead><tbody>${people.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.email)}</td><td><span style="display:flex;gap:6px"><input id="ph_${esc(p.email)}" value="${esc(phoneShow(p.phone))}" placeholder="07…" style="width:150px" aria-label="Phone"><button class="sm" data-act="setphone" data-em="${esc(p.email)}">Save</button></span></td><td>${p.role==='ops'?'Operations manager':'Branch manager'}</td><td>${p.role==='ops'?'All branches':esc(bname(p.branch))}</td><td>${p.email===S.me.email||p.email===opsEmail?'<span class="meta">You</span>':`<button class="sm" data-act="rmperson" data-em="${esc(p.email)}">Remove access</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+  let h=`<h2>People with access</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Phone (for sign-in)</th><th>Role</th><th>Branch</th><th></th></tr></thead><tbody>${people.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.email)}</td><td><span style="display:flex;gap:6px"><input id="ph_${esc(p.email)}" value="${esc(phoneShow(p.phone))}" placeholder="07…" style="width:150px" aria-label="Phone"><button class="sm" data-act="setphone" data-em="${esc(p.email)}">Save</button></span></td><td>${p.role==='ops'?'Operations manager':p.role==='staff'?'Staff':p.role==='store'?'Storekeeper':'Branch manager'}</td><td>${p.role==='ops'?'All branches':esc(bname(p.branch))}</td><td>${p.email===S.me.email||p.email===opsEmail?'<span class="meta">You</span>':`<button class="sm" data-act="rmperson" data-em="${esc(p.email)}">Remove access</button>`}</td></tr>`).join('')}</tbody></table></div>`;
   h+=`<h2>Add a person</h2>${missing.length?`<p class="meta">Quick fill: ${missing.map((p,i)=>`<button class="sm" data-act="suggest" data-i="${SUGGEST.indexOf(p)}">${esc(p.name)} · ${esc(bname(p.branch))}</button>`).join(' ')}</p>`:''}
   <div class="panel" style="max-width:640px;display:grid;gap:12px">
   <label>Full name<input id="tname"></label><label>Email address (needed for password resets)<input id="tem" type="email" autocomplete="off"></label><label>Phone number (to sign in with, optional)<input id="tph" type="tel" autocomplete="off" placeholder="0772 123456"></label>
-  <div class="two" style="gap:12px"><label>Role<select id="trole"><option value="manager">Branch manager</option><option value="ops">Operations manager</option></select></label>
+  <div class="two" style="gap:12px"><label>Role<select id="trole"><option value="manager">Branch manager</option><option value="staff">Staff (customer orders only)</option><option value="store">Storekeeper (stores only)</option><option value="ops">Operations manager</option></select></label>
   <label>Branch<select id="tbr">${Object.keys(CFG.branches).map(b=>`<option value="${esc(b)}">${esc(bname(b))}</option>`).join('')}</select></label></div>
   <label>First password (at least 6 characters)<input id="tpw" type="text" autocomplete="off"></label>
   <p class="meta" style="margin:0">Give the person this password privately. They can sign in with their phone number or email, and change the password any time with “Forgot password?” on the sign-in page (the link goes to their email).</p>
