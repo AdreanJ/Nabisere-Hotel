@@ -27,6 +27,10 @@ h1{font-weight:300;font-size:clamp(24px,3.4vw,34px);line-height:1.05}
 nav{display:flex;gap:4px;overflow-x:auto;padding:10px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
 nav a{flex:none;color:var(--mut);text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;font-size:15px;min-height:44px}
 nav a[aria-current]{background:var(--bg);color:var(--ink);box-shadow:inset 0 2px 0 var(--rose)}
+[hidden]{display:none!important}
+@media (min-width:768px){body{padding-right:220px}body:has(#nav[hidden]){padding-right:0}header{position:static}
+ nav#nav{position:fixed;top:0;right:0;bottom:0;width:220px;flex-direction:column;gap:2px;padding:20px 12px;margin:0;max-width:none;background:var(--hdr);border-left:1px solid var(--line);overflow-y:auto;z-index:6}
+ nav#nav a{border-radius:10px;padding:11px 14px;min-height:0}nav#nav a[aria-current]{background:var(--pan2);box-shadow:inset -3px 0 0 var(--rose)}}
 #banner{display:none;background:var(--bannerbg);color:var(--bannerfg);padding:10px max(4vw,14px);font-size:14px}
 </style>
 <header><div class="hd"><h1>Branch sales desk</h1><p>Daily sales, reconciliations, requisitions and supplier orders · amounts in UGX</p><span id="who" class="meta" style="margin-left:auto;display:flex;gap:10px;align-items:center"></span></div>
@@ -412,34 +416,53 @@ const inB=b=>x=>!(x.branches||[]).length||x.branches.includes(b);
 const unitCost=x=>num(x.cost)/(num(x.perUnit)||1);
 function costLine(x){const uc=unitCost(x),p=num(x.price);if(!num(x.cost))return p?'No cost price yet':'';const m=p-uc;return`Cost per ${x.unit||'unit'}: ${fmt(uc)}${p?` · profit ${fmt(m)} (${(m/p*100).toFixed(0)}% of price)`:''}`}
 function findItem(name,dept){const n=String(name||'').trim().toLowerCase();return allItems().find(x=>x.name.trim().toLowerCase()===n&&(!dept||(x.depts||[]).includes(dept)))}
+function blankItem(){const b=S.ibr&&S.ibr!=='all'?S.ibr:Object.keys(CFG.branches)[0],ds=CFG.branches[b]?.depts||[];return{id:'',name:'',depts:[S.idept&&S.idept!=='all'&&ds.includes(S.idept)?S.idept:ds[0]],branches:S.ibr&&S.ibr!=='all'?[S.ibr]:Object.keys(CFG.branches),unit:'',price:'',purchaseUnit:'',perUnit:1,cost:'',stock:false,minMain:'',minDept:'',suppliers:[]}}
 function itemsEditor(ro){
-  if(!Array.isArray(SD.items))SD.items=clone(allItems());
-  S.ibr??=Object.keys(SD.branches)[0];if(S.ibr!=='all'&&!SD.branches[S.ibr])S.ibr=Object.keys(SD.branches)[0];
-  const allD=[...new Set((S.ibr==='all'?Object.values(SD.branches):[SD.branches[S.ibr]]).flatMap(b=>b.depts))],sups=SD.suppliers||[];S.idept??='all';if(S.idept!=='all'&&!allD.includes(S.idept))S.idept='all';S.iq??='';
-  const shown=SD.items.map((x,ii)=>({x,ii})).filter(({x})=>(S.ibr==='all'||inB(S.ibr)(x))&&(S.idept==='all'||(x.depts||[]).includes(S.idept))&&(!S.iq||String(x.name).toLowerCase().includes(S.iq.toLowerCase())));
-  const box=(ii,k,v,label,checked)=>`<label><input type="checkbox" data-act="sitk" data-ii="${ii}" data-k="${k}" data-v="${esc(v)}"${checked?' checked':''}${ro}>${esc(label)}</label>`;
-  return`<h2>Items</h2><p class="meta">Everything you sell, with its sale price, what it costs to buy, how it is bought and how many it gives (e.g. 1 crate = 24 bottles, 1 kg = 4 portions), and who supplies it. Room categories go under Accommodation (sold per night, not tracked in stores). Items ticked “Track in stores” appear on the Stores tab and are deducted when sold.</p>
-  <div class="bar"><label>Branch<select data-act="sibr">${Object.entries(SD.branches).map(([k,b])=>`<option value="${esc(k)}"${k===S.ibr?' selected':''}>${esc(b.name)}</option>`).join('')}<option value="all"${S.ibr==='all'?' selected':''}>Both branches</option></select></label><label>Department<select data-act="sidept"><option value="all">All departments</option>${allD.map(d=>`<option${d===S.idept?' selected':''}>${esc(d)}</option>`).join('')}</select></label><label>Search<input data-act="siq" value="${esc(S.iq)}" placeholder="Item name"></label><button class="sm pri" data-act="additem"${ro}>+ Add item</button><span class="meta">${SD.items.length} item(s)</span></div>
-  ${shown.length?shown.map(({x,ii})=>`<div class="panel" style="margin-bottom:12px"><div class="two" style="gap:10px">
-    <label>Item name<input data-act="sit" data-ii="${ii}" data-f="name" value="${esc(x.name)}" placeholder="e.g. Nile Special, Meat order, Deluxe room"${ro}></label>
-    <label>Sale price (UGX)<input inputmode="numeric" data-act="sit" data-ii="${ii}" data-f="price" value="${x.price?fmt(x.price):''}" style="text-align:right"${ro}></label>
-    <label>Sold per<input data-act="sit" data-ii="${ii}" data-f="unit" value="${esc(x.unit)}" placeholder="bottle, portion, night"${ro}></label>
-    <label>Bought as (purchase unit)<input data-act="sit" data-ii="${ii}" data-f="purchaseUnit" value="${esc(x.purchaseUnit)}" placeholder="crate, kg, jerrycan"${ro}></label>
-    <label>Cost per purchase unit (UGX)<input inputmode="numeric" data-act="sit" data-ii="${ii}" data-f="cost" value="${x.cost?fmt(x.cost):''}" style="text-align:right"${ro}></label>
-    <label>Units or portions per purchase unit<input inputmode="decimal" data-act="sit" data-ii="${ii}" data-f="perUnit" value="${esc(x.perUnit??1)}" style="text-align:right"${ro}></label></div>
-    <p class="meta" id="ic_${ii}" style="margin:8px 0">${esc(costLine(x))}</p>
-    <div style="display:grid;gap:6px"><div class="chk"><b style="font-size:14px">Departments:</b>${allD.map(d=>box(ii,'depts',d,d,(x.depts||[]).includes(d))).join('')}</div>
-    <div class="chk"><b style="font-size:14px">Branches:</b>${Object.entries(SD.branches).map(([k,b])=>box(ii,'branches',k,b.name,!(x.branches||[]).length||x.branches.includes(k))).join('')}</div>
-    <div class="chk"><b style="font-size:14px">Suppliers:</b>${sups.length?sups.map(s=>box(ii,'suppliers',s.id,s.name||'(unnamed)',(x.suppliers||[]).includes(s.id))).join(''):'<span class="meta">Add suppliers under Suppliers below first.</span>'}</div></div>
-    <div class="bar" style="margin:10px 0 0"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-act="sitc" data-ii="${ii}" style="min-height:0;width:18px;height:18px"${x.stock?' checked':''}${ro}> Track in stores</label>
-    ${x.stock?`<label>Minimum in branch store<input inputmode="decimal" data-act="sit" data-ii="${ii}" data-f="minMain" value="${esc(x.minMain||'')}" style="width:110px;text-align:right"${ro}></label><label>Minimum in department store<input inputmode="decimal" data-act="sit" data-ii="${ii}" data-f="minDept" value="${esc(x.minDept||'')}" style="width:110px;text-align:right"${ro}></label>`:''}
-    ${Object.keys(SD.branches).filter(k=>(x.branches||[]).length&&!x.branches.includes(k)).map(k=>`<button class="sm" data-act="copyitem" data-ii="${ii}" data-b="${esc(k)}" style="margin-left:auto"${ro}>Copy to ${esc(SD.branches[k].name)}</button>`).join('')}<button class="sm" data-act="delitem" data-ii="${ii}"${(x.branches||[]).length===Object.keys(SD.branches).length||!(x.branches||[]).length?' style="margin-left:auto"':''}${ro}>Remove item</button></div></div>`).join(''):`<p class="empty">No items${S.idept!=='all'?' in '+esc(S.idept):''} yet.</p>`}`;
+  S.ibr??=Object.keys(CFG.branches)[0];if(S.ibr!=='all'&&!CFG.branches[S.ibr])S.ibr=Object.keys(CFG.branches)[0];
+  const list=allItems(),bks=Object.keys(CFG.branches),allD=[...new Set((S.ibr==='all'?Object.values(CFG.branches):[CFG.branches[S.ibr]]).flatMap(b=>b.depts))],sups=CFG.suppliers||[];
+  S.idept??='all';if(S.idept!=='all'&&!allD.includes(S.idept))S.idept='all';S.iq??='';S.itf??=blankItem();const F=S.itf,editing=!!F.id;
+  const fD=[...new Set(bks.filter(k=>(F.branches||[]).includes(k)).flatMap(k=>CFG.branches[k].depts))];
+  const box=(k,v,label,checked)=>`<label><input type="checkbox" data-act="itfk" data-k="${k}" data-v="${esc(v)}"${checked?' checked':''}${ro}>${esc(label)}</label>`;
+  const shown=list.filter(x=>(S.ibr==='all'||inB(S.ibr)(x))&&(S.idept==='all'||(x.depts||[]).includes(S.idept))&&(!S.iq||String(x.name).toLowerCase().includes(S.iq.toLowerCase()))).sort((a,b)=>String((a.depts||[])[0]).localeCompare((b.depts||[])[0])||a.name.localeCompare(b.name));
+  const supN=ids=>(ids||[]).map(id=>sups.find(s=>s.id===id)?.name).filter(Boolean).join(', ');
+  let h=`<h2 id="itemform">Items</h2><p class="meta">Enter one item at a time and add it to the register. Room categories go under Accommodation (sold per night, not tracked in stores). Items ticked “Track in stores” appear on the Stores tab and are deducted when sold.</p>`;
+  if(!ro)h+=`<div class="panel" style="display:grid;gap:12px;${editing?'outline:2px solid var(--rose)':''}"><b>${editing?'Edit item: '+esc(F.name):'New item'}</b><div class="two" style="gap:10px">
+    <label>Item name<input data-act="itf" data-f="name" value="${esc(F.name)}" placeholder="e.g. Nile Special, Meat order, Deluxe room"></label>
+    <label>Sale price (UGX)<input inputmode="numeric" data-act="itf" data-f="price" value="${F.price!==''&&F.price!=null?fmt(F.price):''}" style="text-align:right"></label>
+    <label>Sold per<input data-act="itf" data-f="unit" value="${esc(F.unit)}" placeholder="bottle, portion, night"></label>
+    <label>Bought as (purchase unit)<input data-act="itf" data-f="purchaseUnit" value="${esc(F.purchaseUnit)}" placeholder="crate, kg, jerrycan"></label>
+    <label>Cost per purchase unit (UGX)<input inputmode="numeric" data-act="itf" data-f="cost" value="${F.cost!==''&&F.cost!=null?fmt(F.cost):''}" style="text-align:right"></label>
+    <label>Units or portions per purchase unit<input inputmode="decimal" data-act="itf" data-f="perUnit" value="${esc(F.perUnit??1)}" style="text-align:right"></label></div>
+    <p class="meta" id="itfc" style="margin:0">${esc(costLine({...F,price:num(F.price),cost:num(F.cost)}))}</p>
+    <div class="chk"><b style="font-size:14px">Branches:</b>${bks.map(k=>box('branches',k,CFG.branches[k].name,(F.branches||[]).includes(k))).join('')}</div>
+    <div class="chk"><b style="font-size:14px">Departments:</b>${fD.map(d=>box('depts',d,d,(F.depts||[]).includes(d))).join('')}</div>
+    <div class="chk"><b style="font-size:14px">Suppliers:</b>${sups.length?sups.map(s=>box('suppliers',s.id,s.name||'(unnamed)',(F.suppliers||[]).includes(s.id))).join(''):'<span class="meta">Add suppliers under Suppliers below and save settings first.</span>'}</div>
+    <div class="bar" style="margin:0"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-act="itfs" style="min-height:0;width:18px;height:18px"${F.stock?' checked':''}> Track in stores</label>
+    ${F.stock?`<label>Minimum in branch store<input inputmode="decimal" data-act="itf" data-f="minMain" value="${esc(F.minMain??'')}" style="width:110px;text-align:right"></label><label>Minimum in department store<input inputmode="decimal" data-act="itf" data-f="minDept" value="${esc(F.minDept??'')}" style="width:110px;text-align:right"></label>`:''}</div>
+    <div class="actions" style="margin:0"><button class="pri" data-act="itfsave">${editing?'Save changes':'Add to register'}</button>${editing?'<button data-act="itfcancel">Cancel</button>':'<button data-act="itfcancel">Clear</button>'}</div></div>`;
+  h+=`<h2>Items register</h2><div class="bar"><label>Branch<select data-act="sibr">${bks.map(k=>`<option value="${esc(k)}"${k===S.ibr?' selected':''}>${esc(CFG.branches[k].name)}</option>`).join('')}<option value="all"${S.ibr==='all'?' selected':''}>Both branches</option></select></label><label>Department<select data-act="sidept"><option value="all">All departments</option>${allD.map(d=>`<option${d===S.idept?' selected':''}>${esc(d)}</option>`).join('')}</select></label><label>Search<input data-act="siq" value="${esc(S.iq)}" placeholder="Item name"></label><span class="meta">${shown.length} of ${list.length} item(s)</span></div>`;
+  h+=shown.length?`<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Department</th><th>Branch</th><th class="n">Sale price</th><th>Bought as</th><th class="n">Cost</th><th class="n">Cost per unit</th><th class="n">Profit</th><th>Stores</th><th>Suppliers</th><th></th></tr></thead><tbody>${shown.map(x=>{const uc=unitCost(x),p=num(x.price);return`<tr${F.id===x.id?' style="background:var(--pan2)"':''}><td><b>${esc(x.name)}</b>${x.unit?`<br><small class="meta">per ${esc(x.unit)}</small>`:''}</td><td>${esc((x.depts||[]).join(', '))}</td><td>${esc((x.branches||[]).length===bks.length||!(x.branches||[]).length?'Both':(x.branches||[]).map(bname).join(', '))}</td><td class="n">${fmt(p)}</td><td>${x.purchaseUnit?esc(x.purchaseUnit)+(num(x.perUnit)>1?` × ${fmt(x.perUnit)}`:''):'—'}</td><td class="n">${num(x.cost)?fmt(x.cost):'—'}</td><td class="n">${num(x.cost)?fmt(uc):'—'}</td><td class="n">${num(x.cost)&&p?`${fmt(p-uc)}<br><small class="meta">${((p-uc)/p*100).toFixed(0)}%</small>`:'—'}</td><td>${x.stock?'Tracked':'—'}</td><td class="meta">${esc(supN(x.suppliers))||'—'}</td><td>${ro?'':`<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-act="itedit" data-id="${esc(x.id)}">Edit</button><button class="sm" data-act="itdel" data-id="${esc(x.id)}">Delete</button>${bks.filter(k=>(x.branches||[]).length&&!x.branches.includes(k)).map(k=>`<button class="sm" data-act="itcopy" data-id="${esc(x.id)}" data-b="${esc(k)}">Copy to ${esc(CFG.branches[k].name)}</button>`).join('')}</span>`}</td></tr>`}).join('')}</tbody></table></div>`:`<p class="empty">No items in the register${S.idept!=='all'?' for '+esc(S.idept):''} yet.</p>`;
+  return h;
 }
-function itemInput(t){const x=SD.items[+t.dataset.ii];if(!x)return;const f=t.dataset.f;x[f]=['price','cost','perUnit','minMain','minDept'].includes(f)?num(t.value):t.value;mark();const e=document.getElementById('ic_'+t.dataset.ii);if(e)e.textContent=costLine(x)}
+async function saveItems(list,msg){await write(()=>S.db.doc('config/main').set({...clone(CFG),items:list}),msg)}
+function itemInput(t){const f=t.dataset.f;S.itf[f]=t.value;const e=document.getElementById('itfc');if(e)e.textContent=costLine({...S.itf,price:num(S.itf.price),cost:num(S.itf.cost)})}
+function itemToggle(t){const F=S.itf,k=t.dataset.k;F[k]=t.checked?[...new Set([...(F[k]||[]),t.dataset.v])]:(F[k]||[]).filter(y=>y!==t.dataset.v);
+  if(k==='branches'){const ok=new Set((F.branches||[]).flatMap(b=>CFG.branches[b]?.depts||[]));F.depts=(F.depts||[]).filter(d=>ok.has(d));renderSettings()}}
+async function saveItemForm(){const F=S.itf,list=clone(allItems()),name=String(F.name||'').trim();
+  if(!name)return toast('Enter the item name');if(!(F.branches||[]).length)return toast('Tick at least one branch');if(!(F.depts||[]).length)return toast('Tick at least one department');
+  if(!(num(F.price)>0))return toast('Enter the sale price');
+  if(list.some(x=>x.id!==F.id&&x.name.trim().toLowerCase()===name.toLowerCase()&&(x.branches||[]).some(b=>F.branches.includes(b))&&(x.depts||[]).some(d=>F.depts.includes(d))))return toast('That item is already in the register for this branch — use Edit');
+  const it={id:F.id||uid(),name,depts:F.depts,branches:F.branches,unit:String(F.unit||'').trim(),price:num(F.price),purchaseUnit:String(F.purchaseUnit||'').trim(),perUnit:num(F.perUnit)||1,cost:num(F.cost),stock:!!F.stock,minMain:num(F.minMain),minDept:num(F.minDept),suppliers:F.suppliers||[]};
+  const i=list.findIndex(x=>x.id===it.id);if(i>=0)list[i]=it;else list.push(it);
+  await saveItems(list,i>=0?`${name} updated`:`${name} added to the register — enter the next item`);
+  S.itf={...blankItem(),branches:it.branches,depts:it.depts,suppliers:[]};renderSettings();const f=document.querySelector('[data-act=itf][data-f=name]');if(f&&i<0)f.focus()}
 function itemAction(a,t){
-  if(a==='additem'){SD.items=clone(SD.items||allItems());const allD=[...new Set(Object.values(SD.branches).flatMap(b=>b.depts))];SD.items.unshift({id:uid(),name:'',depts:[S.idept&&S.idept!=='all'?S.idept:allD[0]],branches:S.ibr&&S.ibr!=='all'?[S.ibr]:Object.keys(SD.branches),unit:'',price:0,purchaseUnit:'',perUnit:1,cost:0,stock:false,minMain:0,minDept:0,suppliers:[]});S.iq='';mark();renderSettings();const f=document.querySelector('[data-act=sit][data-ii="0"][data-f=name]');if(f)f.focus()}
-  else if(a==='copyitem'){const x=SD.items[+t.dataset.ii];if(!x)return true;const b=t.dataset.b,depts=(x.depts||[]).filter(d=>SD.branches[b]?.depts.includes(d));SD.items.unshift({...clone(x),id:uid(),branches:[b],depts:depts.length?depts:[SD.branches[b].depts[0]]});mark();S.ibr=b;S.iq=x.name;renderSettings();toast(`Copied to ${SD.branches[b].name} — set its price, cost and suppliers there`)}
-  else if(a==='delitem'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to remove';return true}SD.items.splice(+t.dataset.ii,1);mark();renderSettings()}
+  if(a==='itfsave')saveItemForm().catch(()=>{});
+  else if(a==='itfcancel'){S.itf=blankItem();renderSettings()}
+  else if(a==='itedit'){const x=allItems().find(y=>y.id===t.dataset.id);if(!x)return true;S.itf=clone(x);renderSettings();document.getElementById('itemform')?.scrollIntoView?.({block:'start'})}
+  else if(a==='itdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete';return true}const x=allItems().find(y=>y.id===t.dataset.id);saveItems(allItems().filter(y=>y.id!==t.dataset.id),`${x?.name||'Item'} deleted`).then(()=>{if(S.itf?.id===t.dataset.id)S.itf=blankItem();renderSettings()}).catch(()=>{})}
+  else if(a==='itcopy'){const x=allItems().find(y=>y.id===t.dataset.id);if(!x)return true;const b=t.dataset.b,ds=(x.depts||[]).filter(d=>CFG.branches[b]?.depts.includes(d));
+    const c={...clone(x),id:uid(),branches:[b],depts:ds.length?ds:[CFG.branches[b].depts[0]]};saveItems([...clone(allItems()),c],`Copied to ${bname(b)} — edit it to set that branch's price and cost`).then(()=>{S.ibr=b;S.itf=clone(c);renderSettings()}).catch(()=>{})}
   else return false;return true;
 }
 
@@ -684,8 +707,7 @@ function renderSettings(){
 async function saveCfg(){
   for(const b of Object.values(SD.branches)){if(!b.depts.length||!b.methods.length)return toast('Each branch needs departments and payment methods')}
   SD.suppliers=SD.suppliers.filter(s=>String(s.name||'').trim());
-  if(Array.isArray(SD.items))SD.items=SD.items.filter(x=>String(x.name||'').trim()).map(x=>({...x,name:String(x.name).trim(),perUnit:num(x.perUnit)||1,price:num(x.price),cost:num(x.cost)}));
-  if(SD.items?.some(x=>!(x.depts||[]).length))return toast('Tick at least one department for every item');
+  SD.items=clone(allItems());
   SD.stock=(SD.stock||[]).filter(x=>String(x.name||'').trim()).map(x=>({...x,name:String(x.name).trim(),unit:String(x.unit||'unit').trim()||'unit',pack:num(x.pack)||1,perSale:num(x.perSale)||1}));
   for(const k of Object.keys(SD.cats||{})){SD.cats[k]=SD.cats[k].filter(c=>String(c.name||'').trim());if(!SD.cats[k].length)delete SD.cats[k]}
   await write(()=>S.db.doc('config/main').set(SD),'Settings saved');dirty=false;render();
@@ -908,7 +930,7 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='ncr'){S.ncr??={};S.ncr[t.dataset.f]=t.value}
   else if(a==='stf'){stField(t)}
   else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fmt(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
-  else if(a==='sit'){itemInput(t)}
+  else if(a==='itf'){itemInput(t)}
   else if(a==='siq'){S.iq=t.value;clearTimeout(S._iqT);S._iqT=setTimeout(()=>{renderSettings();const e=document.querySelector('[data-act=siq]');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},350)}
   else if(a==='rx'){const r=RX[+t.dataset.ri];r[t.dataset.f]=t.dataset.f==='amount'?num(t.value):t.value}
   else if(a==='srcpt'){SD.receipt=clone(SD.receipt||{});SD.receipt[t.dataset.f]=t.value;mark()}
@@ -935,8 +957,8 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='stf'){if(stField(t))render()}
   else if(a==='sidept'){S.idept=t.value;renderSettings()}
   else if(a==='sibr'){S.ibr=t.value;renderSettings()}
-  else if(a==='sitk'){const x=SD.items[+t.dataset.ii],k=t.dataset.k;let v=x[k];if(k==='branches'&&!(v||[]).length)v=Object.keys(SD.branches);v=[...(v||[])];x[k]=t.checked?[...new Set([...v,t.dataset.v])]:v.filter(y=>y!==t.dataset.v);mark()}
-  else if(a==='sitc'){SD.items[+t.dataset.ii].stock=t.checked;mark();renderSettings()}
+  else if(a==='itfk'){itemToggle(t)}
+  else if(a==='itfs'){S.itf.stock=t.checked;renderSettings()}
   else if(a==='rx'){const r=RX[+t.dataset.ri];r[t.dataset.f]=t.dataset.f==='amount'?num(t.value):t.value}
   else if(a==='it'&&t.dataset.f==='item'){const it=R?.items[+t.dataset.ii],f=findItem(t.value,S.rdept);if(it&&f){if(!it.unit)it.unit=f.purchaseUnit||f.unit||'';if(!num(it.price)&&num(f.cost))it.price=num(f.cost);if(!it.sup&&(f.suppliers||[])[0])it.sup=f.suppliers[0];mark();renderReqs()}}
   else if(a==='slogo'){const f=t.files?.[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,360/im.width),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);SD.receipt=clone(SD.receipt||{});SD.receipt.logo=cv.toDataURL('image/png');SD.receipt.logoW=cv.width;SD.receipt.logoH=cv.height;mark();renderSettings();toast('Logo added — press Save settings')};im.onerror=()=>toast('That image could not be read');im.src=rd.result};rd.readAsDataURL(f)}
