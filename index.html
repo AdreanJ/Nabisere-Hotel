@@ -194,7 +194,10 @@ function addCredit(){const n=S.ncr||{},c=CFG.branches[branch],cust=String(n.cust
 /* ---------- Requisitions ---------- */
 const reqId=(b,w,d)=>`${b}_${w}_${slug(d)}`;
 function draftReq(id){const r=S.reqs[id];return{_id:id,items:clone(r?.items)||[],note:r?.note||''}}
-function supOpts(dept,sel){const list=(CFG.suppliers||[]).filter(s=>!s.depts?.length||s.depts.includes(dept));if(!list.length)return'<option value="">Add suppliers in Settings</option>';return'<option value="">Choose supplier</option>'+list.map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('')}
+function supServes(s,b,d){if((s.serves||[]).length)return s.serves.includes(b+'|'+d);if((s.depts||[]).length)return s.depts.includes(d);return true}
+const supInBranch=(s,b)=>(CFG.branches[b]?.depts||[]).some(d=>supServes(s,b,d));
+function servesText(s){if(!(s.serves||[]).length)return(s.depts||[]).length?s.depts.join(', ')+' (all branches)':'All';const g={};for(const k of s.serves){const p=k.indexOf('|');(g[k.slice(0,p)]??=[]).push(k.slice(p+1))}return Object.entries(g).map(([b,ds])=>bname(b)+': '+ds.join(', ')).join(' · ')}
+function supOpts(dept,sel){const list=(CFG.suppliers||[]).filter(s=>supServes(s,branch,dept)||s.id===sel);if(!list.length)return'<option value="">Add suppliers in Settings</option>';return'<option value="">Choose supplier</option>'+list.map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('')}
 function renderReqs(){
   const c=CFG.branches[branch];if(!c.depts.includes(S.rdept))S.rdept=c.depts[0];
   const id=reqId(branch,S.week,S.rdept),saved=S.reqs[id];
@@ -285,7 +288,7 @@ let subOrders=d=>{S.odate=d};
 let OS={sel:'',cust:'',ref:'',dept:'',item:'',oname:'',price:'',qty:'1',pm:'',pamt:''};
 const myId=()=>S.me?.email||S.me?.email||'';
 const canManageOrders=()=>S.admin||!S.me||S.me.role==='manager';
-const menuOf=(b,d)=>allItems().filter(x=>(x.depts||[]).includes(d)&&inB(b)(x)).map(x=>({id:x.id,name:x.name,price:num(x.price)}));
+const menuOf=(b,d)=>allItems().filter(x=>x.sold!==false&&(x.depts||[]).includes(d)&&inB(b)(x)).map(x=>({id:x.id,name:x.name,price:num(x.price),choice:x.choice?.options?.length?x.choice:null}));
 const oItems=id=>Object.entries(S.oitems).map(([k,v])=>({id:k,...v})).filter(i=>i.orderId===id).sort((a,b)=>(a.at||0)-(b.at||0));
 const oPays=id=>Object.entries(S.opays).map(([k,v])=>({id:k,...v})).filter(p=>p.orderId===id).sort((a,b)=>(a.at||0)-(b.at||0));
 function combineItems(its){const g={};for(const i of its){const k=String(i.item).trim().toLowerCase()+'|'+num(i.price);const x=g[k]??={item:i.item,price:num(i.price),qty:0,lines:[]};x.qty+=num(i.qty);x.lines.push(i)}return Object.values(g)}
@@ -295,7 +298,7 @@ async function printReceipt(id){
   const draw=doc=>{let y=16;const c=(t,sz,b)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(sz);for(const l of doc.splitTextToSize(String(t),W-2*M)){doc.text(l,W/2,y+sz*.8,{align:'center'});y+=sz*1.25}};
     const line=()=>{doc.setDrawColor(0);doc.setLineDashPattern([2,2],0);doc.line(M,y+3,R_,y+3);doc.setLineDashPattern([],0);y+=10};
     if(rc.logo){try{const lw=Math.min(120,num(rc.logoW)||120),lh=lw*(num(rc.logoH)||1)/(num(rc.logoW)||1);doc.addImage(rc.logo,'PNG',(W-lw)/2,y,lw,lh);y+=lh+6}catch{}}
-    doc.setTextColor(0);c(rc.name||bname(o.branch),15,true);if(rc.name)c(bname(o.branch),10);if(rc.header)c(rc.header,9);
+    doc.setTextColor(0);c(rc.name||bname(o.branch),15,true);if(rc.name)c(bname(o.branch),10);{const hd=rc.headers?.[o.branch]??rc.header;if(hd)c(hd,9)}
     line();c(o.status==='Paid'?'RECEIPT':'BILL',14,true);
     doc.setFont('helvetica','normal');doc.setFontSize(10);
     const kv=(k,v)=>{doc.text(k,M,y+8);doc.text(String(v),R_,y+8,{align:'right'});y+=13};
@@ -358,6 +361,7 @@ function renderCust(){
     if(open)h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px"><b>Add an item</b><div class="two" style="gap:10px">
       <label>Department<select data-act="oi" data-f="dept">${c.depts.map(d=>`<option${d===OS.dept?' selected':''}>${esc(d)}</option>`).join('')}</select></label>
       <label>Item<select data-act="oi" data-f="item"><option value="">Choose item</option>${menu.map((m,mi)=>`<option value="${mi}"${String(mi)===OS.item?' selected':''}>${esc(m.name)} · ${fmt(m.price)}</option>`).join('')}<option value="other"${OS.item==='other'?' selected':''}>Other item (type it)</option></select></label>
+      ${(()=>{const m=OS.item!==''&&OS.item!=='other'?menu[+OS.item]:null;if(!m?.choice)return'';return`<label>${esc(m.choice.label||'Choice')}<select data-act="oi" data-f="choice"><option value="">Choose ${esc((m.choice.label||'one').toLowerCase())}</option>${m.choice.options.map(o=>`<option value="${esc(o.item)}"${o.item===OS.choice?' selected':''}>${esc(optName(o))}</option>`).join('')}</select></label>`})()}
       ${OS.item==='other'?`<label>Item name<input data-act="oi" data-f="oname" value="${esc(OS.oname)}"></label><label>Price (UGX)<input inputmode="numeric" data-act="oi" data-f="price" value="${esc(OS.price)}" style="text-align:right"></label>`:''}
       <label>Quantity<input inputmode="decimal" data-act="oi" data-f="qty" value="${esc(OS.qty)}" style="text-align:right"></label></div>
       <div class="actions" style="margin:0"><button class="pri" data-act="oadditem">Add item</button>${menu.length?'':'<span class="meta">No price list for this department yet — the operations manager adds it in Settings. Use “Other item” meanwhile.</span>'}</div></div>`;
@@ -377,10 +381,11 @@ async function newOrder(){const cust=String(OS.cust||'').trim();if(!cust)return 
   OS={...OS,sel:id,cust:'',ref:''};render();}
 async function addItem(){const o=S.orders[OS.sel];if(!o)return;const menu=menuOf(o.branch,OS.dept);let name,price;
   if(OS.item==='other'){name=String(OS.oname||'').trim();price=num(OS.price);if(!name)return toast('Type the item name')}
-  else{const m=menu[+OS.item];if(OS.item===''||!m)return toast('Choose an item');name=m.name;price=num(m.price)}
+  else{const m=menu[+OS.item];if(OS.item===''||!m)return toast('Choose an item');name=m.name;price=num(m.price);
+    if(m.choice){const o=m.choice.options.find(x=>x.item===OS.choice);if(!o)return toast(`Choose the ${(m.choice.label||'option').toLowerCase()}`);name+=' — '+optName(o)}}
   const qty=num(OS.qty);if(!(qty>0))return toast('Enter the quantity');if(!(price>0))return toast('Enter the price');
-  await write(()=>S.db.doc('orderItems/'+`${OS.sel}_${uid()}`).set({branch:o.branch,orderId:OS.sel,date:o.date,dept:OS.dept,item:name,qty,price,custom:OS.item==='other',itemId:OS.item==='other'?'':(menu[+OS.item]?.id||''),by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Item added');
-  OS={...OS,item:'',oname:'',price:'',qty:'1'};render();}
+  await write(()=>S.db.doc('orderItems/'+`${OS.sel}_${uid()}`).set({branch:o.branch,orderId:OS.sel,date:o.date,dept:OS.dept,item:name,qty,price,custom:OS.item==='other',itemId:OS.item==='other'?'':(menu[+OS.item]?.id||''),choice:OS.item!=='other'&&menu[+OS.item]?.choice?OS.choice:'',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Item added');
+  OS={...OS,item:'',oname:'',price:'',qty:'1',choice:''};render();}
 async function addPay(){const o=S.orders[OS.sel];if(!o)return;const s=oSum(OS.sel),amt=num(OS.pamt)||Math.max(0,Math.round(s.bal));
   if(!(amt>0))return toast('Enter the amount paid');if(amt>s.bal+0.5)return toast(`That is more than the balance of ${fmt(s.bal)}`);
   await write(()=>S.db.doc('orderPays/'+`${OS.sel}_${uid()}`).set({branch:o.branch,orderId:OS.sel,date:o.date,method:OS.pm,amount:amt,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),'Payment added');
@@ -414,7 +419,16 @@ function migrateItems(cfg){
 function allItems(){return(Array.isArray(CFG.items)?CFG.items:migrateItems(CFG)).filter(x=>x&&x.name)}
 const inB=b=>x=>!(x.branches||[]).length||x.branches.includes(b);
 const unitCost=x=>num(x.cost)/(num(x.perUnit)||1);
-function costLine(x){const uc=unitCost(x),p=num(x.price);if(!num(x.cost))return p?'No cost price yet':'';const m=p-uc;return`Cost per ${x.unit||'unit'}: ${fmt(uc)}${p?` · profit ${fmt(m)} (${(m/p*100).toFixed(0)}% of price)`:''}`}
+const optName=o=>{const s=allItems().find(y=>y.id===o.item);return o.label||String(s?.name||'?').replace(/\s*\(?portions?\)?$/i,'')};
+function usesOf(x){return(x.uses||[]).filter(u=>u&&u.item)}
+function recipeCost(x,choiceId){const all=allItems(),uc=id=>{const s=all.find(y=>y.id===id);return s?unitCost(s):0};let c=usesOf(x).reduce((a,u)=>a+uc(u.item)*(num(u.qty)||1),0);
+  const opts=x.choice?.options||[];if(opts.length){const o=choiceId?opts.find(p=>p.item===choiceId):null;c+=o?uc(o.item)*(num(o.qty)||1):opts.reduce((a,p)=>a+uc(p.item)*(num(p.qty)||1),0)/opts.length}return c}
+function inRecipes(id){return allItems().some(x=>usesOf(x).some(u=>u.item===id)||(x.choice?.options||[]).some(o=>o.item===id))}
+const looseIngr=id=>allItems().find(y=>y.id===id)?.sold===false&&!inRecipes(id);
+function hasRecipe(x){return usesOf(x).length||(x.choice?.options||[]).length}
+function describeUses(x){const all=allItems(),n=u=>`${fmt(num(u.qty)||1)} ${all.find(y=>y.id===u.item)?.name||'?'}`;const p=usesOf(x).map(n);if((x.choice?.options||[]).length)p.push(`${x.choice.label||'choice'}: ${x.choice.options.map(o=>n(o)).join(' or ')}`);return p.join(' + ')}
+function costLine(x){if(hasRecipe(x)){const c=recipeCost(x),p=num(x.price);return`Cost from stores per ${x.unit||'plate'}: about ${fmt(c)}${p?` · profit ${fmt(p-c)} (${((p-c)/p*100).toFixed(0)}% of price)`:''} — not counting unportioned ingredients`}
+  if(x.sold===false)return num(x.cost)?`Cost per ${x.unit||'unit'}: ${fmt(unitCost(x))} · not sold to customers (ingredient)`:'Not sold to customers (ingredient)';const uc=unitCost(x),p=num(x.price);if(!num(x.cost))return p?'No cost price yet':'';const m=p-uc;return`Cost per ${x.unit||'unit'}: ${fmt(uc)}${p?` · profit ${fmt(m)} (${(m/p*100).toFixed(0)}% of price)`:''}`}
 function findItem(name,dept){const n=String(name||'').trim().toLowerCase();return allItems().find(x=>x.name.trim().toLowerCase()===n&&(!dept||(x.depts||[]).includes(dept)))}
 function blankItem(){const b=S.ibr&&S.ibr!=='all'?S.ibr:Object.keys(CFG.branches)[0],ds=CFG.branches[b]?.depts||[];return{id:'',name:'',depts:[S.idept&&S.idept!=='all'&&ds.includes(S.idept)?S.idept:ds[0]],branches:S.ibr&&S.ibr!=='all'?[S.ibr]:Object.keys(CFG.branches),unit:'',price:'',purchaseUnit:'',perUnit:1,cost:'',stock:false,minMain:'',minDept:'',suppliers:[]}}
 function itemsEditor(ro){
@@ -436,28 +450,41 @@ function itemsEditor(ro){
     <p class="meta" id="itfc" style="margin:0">${esc(costLine({...F,price:num(F.price),cost:num(F.cost)}))}</p>
     <div class="chk"><b style="font-size:14px">Branches:</b>${bks.map(k=>box('branches',k,CFG.branches[k].name,(F.branches||[]).includes(k))).join('')}</div>
     <div class="chk"><b style="font-size:14px">Departments:</b>${fD.map(d=>box('depts',d,d,(F.depts||[]).includes(d))).join('')}</div>
-    <div class="chk"><b style="font-size:14px">Suppliers:</b>${sups.length?sups.map(s=>box('suppliers',s.id,s.name||'(unnamed)',(F.suppliers||[]).includes(s.id))).join(''):'<span class="meta">Add suppliers under Suppliers below and save settings first.</span>'}</div>
+    ${(()=>{const fit=sups.filter(s=>(F.suppliers||[]).includes(s.id)||(F.branches||[]).some(b=>(F.depts||[]).some(d=>supServes(s,b,d))));return`<div class="chk"><b style="font-size:14px">Suppliers:</b>${!sups.length?'<span class="meta">Add suppliers on the Suppliers sub-tab first.</span>':!(F.depts||[]).length?'<span class="meta">Tick a branch and department first.</span>':fit.length?fit.map(s=>box('suppliers',s.id,s.name||'(unnamed)',(F.suppliers||[]).includes(s.id))).join(''):'<span class="meta">No supplier serves this branch department yet — set that on the Suppliers sub-tab.</span>'}</div>`})()}
     <div class="bar" style="margin:0"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-act="itfs" style="min-height:0;width:18px;height:18px"${F.stock?' checked':''}> Track in stores</label>
     ${F.stock?`<label>Minimum in branch store<input inputmode="decimal" data-act="itf" data-f="minMain" value="${esc(F.minMain??'')}" style="width:110px;text-align:right"></label><label>Minimum in department store<input inputmode="decimal" data-act="itf" data-f="minDept" value="${esc(F.minDept??'')}" style="width:110px;text-align:right"></label>`:''}</div>
+    <div class="bar" style="margin:0"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-act="itfsold" style="min-height:0;width:18px;height:18px"${F.sold!==false?' checked':''}> Sold to customers</label>${F.sold===false?'<span class="meta">An ingredient: received and issued in stores, not on the menu. Stock-takes show how much was used.</span>':''}</div>
+    ${F.sold!==false?(()=>{const so=allItems().filter(y=>y.stock&&y.id!==F.id&&(y.branches||[]).some(b=>(F.branches||[]).includes(b))),opt=sel=>`<option value="">Choose store item</option>${so.map(y=>`<option value="${esc(y.id)}"${y.id===sel?' selected':''}>${esc(y.name)}${y.unit?' ('+esc(y.unit)+')':''}</option>`).join('')}`,row=(k,u,i)=>`<div class="bar" style="margin:6px 0;gap:8px"><select data-act="ituse" data-k="${k}" data-i="${i}" data-f="item">${opt(u.item)}</select><label style="flex-direction:row;align-items:center;display:flex;gap:6px">×<input inputmode="decimal" data-act="ituse" data-k="${k}" data-i="${i}" data-f="qty" value="${esc(u.qty??1)}" style="width:70px;text-align:right"></label><button class="sm" data-act="itusedel" data-k="${k}" data-i="${i}">Remove</button></div>`;
+      return`<div class="panel" style="background:var(--pan2);display:grid;gap:6px"><b>What one ${esc(F.unit||'sale')} takes from the stores</b><span class="meta">For a dish, list its portioned items, e.g. 1 × Chicken portion. Leave empty for things sold as they are (a bottle of beer) — those deduct themselves. Unportioned ingredients (tomatoes, spices, foil) are not listed here.</span>
+      ${(F.uses||[]).map((u,i)=>row('uses',u,i)).join('')}<div><button class="sm" data-act="ituseadd" data-k="uses">+ Add store item</button></div>
+      <b style="margin-top:8px">Customer chooses one of (optional)</b><span class="meta">e.g. Side: 1 × Rice portion or 1 × Chips portion. Staff must pick one when taking the order.</span>
+      <label>Name of the choice<input data-act="itchl" value="${esc(F.choice?.label||'')}" placeholder="e.g. Side" style="max-width:240px"></label>
+      ${(F.choice?.options||[]).map((u,i)=>row('opt',u,i)).join('')}<div><button class="sm" data-act="ituseadd" data-k="opt">+ Add option</button></div>${so.length?'':'<span class="meta">No store items yet — add portioned items (ticked Track in stores) first.</span>'}</div>`})():''}
     <div class="actions" style="margin:0"><button class="pri" data-act="itfsave">${editing?'Save changes':'Add to register'}</button>${editing?'<button data-act="itfcancel">Cancel</button>':'<button data-act="itfcancel">Clear</button>'}</div></div>`;
   h+=`<h2>Items register</h2><div class="bar"><label>Branch<select data-act="sibr">${bks.map(k=>`<option value="${esc(k)}"${k===S.ibr?' selected':''}>${esc(CFG.branches[k].name)}</option>`).join('')}<option value="all"${S.ibr==='all'?' selected':''}>Both branches</option></select></label><label>Department<select data-act="sidept"><option value="all">All departments</option>${allD.map(d=>`<option${d===S.idept?' selected':''}>${esc(d)}</option>`).join('')}</select></label><label>Search<input data-act="siq" value="${esc(S.iq)}" placeholder="Item name"></label><span class="meta">${shown.length} of ${list.length} item(s)</span></div>`;
-  h+=shown.length?`<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Department</th><th>Branch</th><th class="n">Sale price</th><th>Bought as</th><th class="n">Cost</th><th class="n">Cost per unit</th><th class="n">Profit</th><th>Stores</th><th>Suppliers</th><th></th></tr></thead><tbody>${shown.map(x=>{const uc=unitCost(x),p=num(x.price);return`<tr${F.id===x.id?' style="background:var(--pan2)"':''}><td><b>${esc(x.name)}</b>${x.unit?`<br><small class="meta">per ${esc(x.unit)}</small>`:''}</td><td>${esc((x.depts||[]).join(', '))}</td><td>${esc((x.branches||[]).length===bks.length||!(x.branches||[]).length?'Both':(x.branches||[]).map(bname).join(', '))}</td><td class="n">${fmt(p)}</td><td>${x.purchaseUnit?esc(x.purchaseUnit)+(num(x.perUnit)>1?` × ${fmt(x.perUnit)}`:''):'—'}</td><td class="n">${num(x.cost)?fmt(x.cost):'—'}</td><td class="n">${num(x.cost)?fmt(uc):'—'}</td><td class="n">${num(x.cost)&&p?`${fmt(p-uc)}<br><small class="meta">${((p-uc)/p*100).toFixed(0)}%</small>`:'—'}</td><td>${x.stock?'Tracked':'—'}</td><td class="meta">${esc(supN(x.suppliers))||'—'}</td><td>${ro?'':`<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-act="itedit" data-id="${esc(x.id)}">Edit</button><button class="sm" data-act="itdel" data-id="${esc(x.id)}">Delete</button>${bks.filter(k=>(x.branches||[]).length&&!x.branches.includes(k)).map(k=>`<button class="sm" data-act="itcopy" data-id="${esc(x.id)}" data-b="${esc(k)}">Copy to ${esc(CFG.branches[k].name)}</button>`).join('')}</span>`}</td></tr>`}).join('')}</tbody></table></div>`:`<p class="empty">No items in the register${S.idept!=='all'?' for '+esc(S.idept):''} yet.</p>`;
+  h+=shown.length?`<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Department</th><th>Branch</th><th class="n">Sale price</th><th>Bought as</th><th class="n">Cost</th><th class="n">Cost per unit</th><th class="n">Profit</th><th>Stores</th><th>Suppliers</th><th></th></tr></thead><tbody>${shown.map(x=>{const uc=unitCost(x),p=num(x.price);return`<tr${F.id===x.id?' style="background:var(--pan2)"':''}><td><b>${esc(x.name)}</b>${x.unit?`<br><small class="meta">per ${esc(x.unit)}</small>`:''}${x.sold===false?`<br><small class="meta">${inRecipes(x.id)?'used in dishes, not sold on its own':'unportioned ingredient, not sold'}</small>`:''}${hasRecipe(x)?`<br><small class="meta">uses ${esc(describeUses(x))}</small>`:''}</td><td>${esc((x.depts||[]).join(', '))}</td><td>${esc((x.branches||[]).length===bks.length||!(x.branches||[]).length?'Both':(x.branches||[]).map(bname).join(', '))}</td><td class="n">${fmt(p)}</td><td>${x.purchaseUnit?esc(x.purchaseUnit)+(num(x.perUnit)>1?` × ${fmt(x.perUnit)}`:''):'—'}</td><td class="n">${num(x.cost)?fmt(x.cost):'—'}</td><td class="n">${num(x.cost)?fmt(uc):'—'}</td><td class="n">${hasRecipe(x)?(()=>{const c=recipeCost(x);return p?`${fmt(p-c)}<br><small class="meta">${((p-c)/p*100).toFixed(0)}%*</small>`:'—'})():num(x.cost)&&p?`${fmt(p-uc)}<br><small class="meta">${((p-uc)/p*100).toFixed(0)}%</small>`:'—'}</td><td>${x.stock?'Tracked':'—'}</td><td class="meta">${esc(supN(x.suppliers))||'—'}</td><td>${ro?'':`<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-act="itedit" data-id="${esc(x.id)}">Edit</button><button class="sm" data-act="itdel" data-id="${esc(x.id)}">Delete</button>${bks.filter(k=>(x.branches||[]).length&&!x.branches.includes(k)).map(k=>`<button class="sm" data-act="itcopy" data-id="${esc(x.id)}" data-b="${esc(k)}">Copy to ${esc(CFG.branches[k].name)}</button>`).join('')}</span>`}</td></tr>`}).join('')}</tbody></table></div>`:`<p class="empty">No items in the register${S.idept!=='all'?' for '+esc(S.idept):''} yet.</p>`;
   return h;
 }
 async function saveItems(list,msg){await write(()=>S.db.doc('config/main').set({...clone(CFG),items:list}),msg)}
 function itemInput(t){const f=t.dataset.f;S.itf[f]=t.value;const e=document.getElementById('itfc');if(e)e.textContent=costLine({...S.itf,price:num(S.itf.price),cost:num(S.itf.cost)})}
 function itemToggle(t){const F=S.itf,k=t.dataset.k;F[k]=t.checked?[...new Set([...(F[k]||[]),t.dataset.v])]:(F[k]||[]).filter(y=>y!==t.dataset.v);
-  if(k==='branches'){const ok=new Set((F.branches||[]).flatMap(b=>CFG.branches[b]?.depts||[]));F.depts=(F.depts||[]).filter(d=>ok.has(d));renderSettings()}}
+  if(k==='branches'){const ok=new Set((F.branches||[]).flatMap(b=>CFG.branches[b]?.depts||[]));F.depts=(F.depts||[]).filter(d=>ok.has(d))}
+  if(k==='branches'||k==='depts')renderSettings()}
 async function saveItemForm(){const F=S.itf,list=clone(allItems()),name=String(F.name||'').trim();
   if(!name)return toast('Enter the item name');if(!(F.branches||[]).length)return toast('Tick at least one branch');if(!(F.depts||[]).length)return toast('Tick at least one department');
-  if(!(num(F.price)>0))return toast('Enter the sale price');
+  if(F.sold!==false&&!(num(F.price)>0))return toast('Enter the sale price');
+  if(F.sold===false&&!F.stock)return toast('An item not sold to customers must be tracked in stores');
+  const uses=(F.uses||[]).filter(u=>u.item).map(u=>({item:u.item,qty:num(u.qty)||1})),opts=(F.choice?.options||[]).filter(u=>u.item).map(u=>({item:u.item,qty:num(u.qty)||1}));
+  if(opts.length===1)return toast('A choice needs at least two options');
   if(list.some(x=>x.id!==F.id&&x.name.trim().toLowerCase()===name.toLowerCase()&&(x.branches||[]).some(b=>F.branches.includes(b))&&(x.depts||[]).some(d=>F.depts.includes(d))))return toast('That item is already in the register for this branch — use Edit');
-  const it={id:F.id||uid(),name,depts:F.depts,branches:F.branches,unit:String(F.unit||'').trim(),price:num(F.price),purchaseUnit:String(F.purchaseUnit||'').trim(),perUnit:num(F.perUnit)||1,cost:num(F.cost),stock:!!F.stock,minMain:num(F.minMain),minDept:num(F.minDept),suppliers:F.suppliers||[]};
+  const it={id:F.id||uid(),name,depts:F.depts,branches:F.branches,unit:String(F.unit||'').trim(),price:num(F.price),purchaseUnit:String(F.purchaseUnit||'').trim(),perUnit:num(F.perUnit)||1,cost:num(F.cost),stock:!!F.stock,minMain:num(F.minMain),minDept:num(F.minDept),suppliers:F.suppliers||[],sold:F.sold!==false,uses:F.sold!==false?uses:[],choice:F.sold!==false&&opts.length?{label:String(F.choice?.label||'Choice').trim()||'Choice',options:opts}:null};
   const i=list.findIndex(x=>x.id===it.id);if(i>=0)list[i]=it;else list.push(it);
   await saveItems(list,i>=0?`${name} updated`:`${name} added to the register — enter the next item`);
   S.itf={...blankItem(),branches:it.branches,depts:it.depts,suppliers:[]};renderSettings();const f=document.querySelector('[data-act=itf][data-f=name]');if(f&&i<0)f.focus()}
 function itemAction(a,t){
   if(a==='itfsave')saveItemForm().catch(()=>{});
+  else if(a==='ituseadd'){const F=S.itf;if(t.dataset.k==='uses')(F.uses??=[]).push({item:'',qty:1});else(F.choice??={label:'Side',options:[]}).options.push({item:'',qty:1});renderSettings()}
+  else if(a==='itusedel'){const F=S.itf;(t.dataset.k==='uses'?F.uses:F.choice.options).splice(+t.dataset.i,1);renderSettings()}
   else if(a==='itfcancel'){S.itf=blankItem();renderSettings()}
   else if(a==='itedit'){const x=allItems().find(y=>y.id===t.dataset.id);if(!x)return true;S.itf=clone(x);renderSettings();document.getElementById('itemform')?.scrollIntoView?.({block:'start'})}
   else if(a==='itdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete';return true}const x=allItems().find(y=>y.id===t.dataset.id);saveItems(allItems().filter(y=>y.id!==t.dataset.id),`${x?.name||'Item'} deleted`).then(()=>{if(S.itf?.id===t.dataset.id)S.itf=blankItem();renderSettings()}).catch(()=>{})}
@@ -506,6 +533,7 @@ const stockItems=()=>allItems().filter(x=>x.stock).map(x=>({id:x.id,name:x.name,
 const sItem=id=>stockItems().find(x=>x.id===id);
 const storeName=s=>s==='main'?'Branch store':s+' store';
 const itemsFor=st=>stockItems().filter(x=>st==='main'||!(x.depts||[]).length||(x.depts||[]).includes(st));
+const fq=v=>{v=Math.round(num(v)*100)/100;return Number.isInteger(v)?fmt(v):String(v)};
 function fmtQ(it,q){q=Math.round(num(q)*100)/100;const u=it?.unit||'';const p=num(it?.pack);if(p>1&&Math.abs(q)>=p){const w=Math.trunc(q/p),r=Math.round((q-w*p)*100)/100;return`${fmt(q)} ${u} (${fmt(w)} ${it.packUnit||'packs'}${r?` + ${fmt(r)}`:''})`}return`${q%1?q:fmt(q)} ${u}`}
 function stockLevels(b){const L={},add=(s,i,q)=>{const k=s+'|'+i;L[k]=(L[k]||0)+q};
   for(const m of Object.values(S.stock)){if(m.branch!==b)continue;for(const l of m.lines||[]){const q=num(l.qty);
@@ -514,7 +542,7 @@ function stockLevels(b){const L={},add=(s,i,q)=>{const k=s+'|'+i;L[k]=(L[k]||0)+
   return L}
 const lvl=(L,s,i)=>L[s+'|'+i]||0;
 function lowList(b){const L=stockLevels(b),out=[];for(const it of stockItems().filter(inB(b))){if(num(it.minMain)>0&&lvl(L,'main',it.id)<num(it.minMain))out.push({it,store:'main',q:lvl(L,'main',it.id),min:num(it.minMain)});
-  for(const d of CFG.branches[b]?.depts||[])if(num(it.minDept)>0&&itemsFor(d).includes(it)&&(it.depts||[]).length&&lvl(L,d,it.id)<num(it.minDept))out.push({it,store:d,q:lvl(L,d,it.id),min:num(it.minDept)})}
+  for(const d of CFG.branches[b]?.depts||[])if(num(it.minDept)>0&&itemsFor(d).some(y=>y.id===it.id)&&(it.depts||[]).length&&lvl(L,d,it.id)<num(it.minDept))out.push({it,store:d,q:lvl(L,d,it.id),min:num(it.minDept)})}
   return out}
 function toUnits(it,q,u){return num(q)*(u==='pack'&&num(it?.pack)>1?num(it.pack):1)}
 const unitSel=(o,li,it,u)=>`<select data-act="stf" data-o="${o}" data-li="${li}" data-f="u">${num(it?.pack)>1?`<option value="pack"${u==='pack'?' selected':''}>${esc(it.packUnit||'packs')} (×${fmt(it.pack)})</option>`:''}<option value="unit"${u!=='pack'?' selected':''}>${esc(it?.unit||'units')}</option></select>`;
@@ -530,13 +558,13 @@ function renderStores(){
   const v=ST.view;
   if(v==='levels'){const low=lowList(b),stores=['main',...c.depts];
     h+=`${low.length?`<div class="panel" style="margin-bottom:16px"><b class="neg">${low.length} item(s) below minimum:</b> ${low.map(x=>`${esc(x.it.name)} in ${esc(storeName(x.store))} (${esc(fmtQ(x.it,x.q))}, minimum ${fmt(x.min)})`).join(' · ')}</div>`:''}
-    <div class="scroll"><table class="stack"><thead><tr><th>Item</th>${stores.map(s=>`<th class="n">${esc(storeName(s))}</th>`).join('')}</tr></thead><tbody>${items.map(it=>`<tr><td><b>${esc(it.name)}</b><br><small class="meta">${num(it.pack)>1?`1 ${esc(it.packUnit)} = ${fmt(it.pack)} ${esc(it.unit)}`:esc(it.unit)}</small></td>${stores.map(s=>{if(s!=='main'&&!itemsFor(s).includes(it))return'<td class="n meta">—</td>';const q=lvl(L,s,it.id),mn=s==='main'?num(it.minMain):((it.depts||[]).length?num(it.minDept):0),low=mn>0&&q<mn;return`<td class="n${low||q<0?' neg':''}">${esc(fmtQ(it,q))}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Item</th>${stores.map(s=>`<th class="n">${esc(storeName(s))}</th>`).join('')}</tr></thead><tbody>${items.map(it=>`<tr><td><b>${esc(it.name)}</b><br><small class="meta">${num(it.pack)>1?`1 ${esc(it.packUnit)} = ${fmt(it.pack)} ${esc(it.unit)}`:esc(it.unit)}</small></td>${stores.map(s=>{if(s!=='main'&&!itemsFor(s).some(y=>y.id===it.id))return'<td class="n meta">—</td>';const q=lvl(L,s,it.id),mn=s==='main'?num(it.minMain):((it.depts||[]).length?num(it.minDept):0),low=mn>0&&q<mn;return`<td class="n${low||q<0?' neg':''}">${esc(fmtQ(it,q))}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="meta">Branch store goes up with supplier deliveries and down with issues. Department stores go up with issues and down with sales from customer orders (deducted when the branch manager saves the day). Stock-takes correct both.</p>`}
   else if(v==='recv'){const reqs=recentReqs(b);ST.recv??={date:today,sup:'',req:'',ref:'',lines:[{item:'',q:'',u:'pack'}]};const R_=ST.recv;
     h+=`<h2>Receive from supplier into the branch store</h2><div class="panel" style="display:grid;gap:12px"><div class="two" style="gap:10px">
     <label>Date<input type="date" data-act="stf" data-o="recv" data-f="date" value="${esc(R_.date)}" max="${today}"></label>
     <label>Against requisition (optional)<select data-act="stf" data-o="recv" data-f="req"><option value="">Not from a requisition</option>${reqs.map(r=>`<option value="${esc(r.id)}"${r.id===R_.req?' selected':''}>${esc(r.dept)} · week of ${nice(r.week)}</option>`).join('')}</select></label>
-    <label>Supplier<select data-act="stf" data-o="recv" data-f="sup"><option value="">Choose supplier</option>${(CFG.suppliers||[]).map(s=>`<option value="${esc(s.id)}"${s.id===R_.sup?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <label>Supplier<select data-act="stf" data-o="recv" data-f="sup"><option value="">Choose supplier</option>${(CFG.suppliers||[]).filter(s=>supInBranch(s,b)||s.id===R_.sup).map(s=>`<option value="${esc(s.id)}"${s.id===R_.sup?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
     <label>Delivery note / invoice no.<input data-act="stf" data-o="recv" data-f="ref" value="${esc(R_.ref)}"></label></div>
     <div class="scroll"><table class="stack"><thead><tr>${R_.req?'<th>Ordered</th>':''}<th>Stock item</th><th class="n">Quantity delivered</th><th>Unit</th><th></th></tr></thead><tbody>${R_.lines.map((l,li)=>{const it=sItem(l.item);return`<tr>${R_.req?`<td class="meta">${esc(l.ordered||'')}</td>`:''}<td>${itemSel('recv',li,l.item,'main')}</td><td class="n"><input inputmode="decimal" data-act="stf" data-o="recv" data-li="${li}" data-f="q" value="${esc(l.q)}" style="width:100px;text-align:right"></td><td>${unitSel('recv',li,it,l.u)}</td><td><button class="sm" data-act="stdelline" data-o="recv" data-li="${li}">Remove</button></td></tr>`}).join('')}</tbody></table></div>
     <div class="actions" style="margin:0"><button class="sm" data-act="staddline" data-o="recv">+ Add line</button><button class="pri" data-act="strecv"${noWrite()}>Save delivery</button></div></div>`}
@@ -551,7 +579,7 @@ function renderStores(){
     <label>Date<input type="date" data-act="stf" data-o="cnt" data-f="date" value="${esc(K.date)}" max="${today}"></label>
     <label>Store<select data-act="stf" data-o="cnt" data-f="store">${['main',...c.depts].map(s=>`<option value="${esc(s)}"${s===K.store?' selected':''}>${esc(storeName(s))}</option>`).join('')}</select></label></div>
     <p class="meta" style="margin:0">Count what is physically there, in ${'the smallest unit'} (bottles, portions…). Leave an item blank if you did not count it.</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Expected</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>${its.map(it=>{const e=lvl(L,K.store,it.id),cv=K.counts[it.id],d=cv===''||cv==null?null:num(cv)-e;return`<tr><td>${esc(it.name)}</td><td class="n">${esc(fmtQ(it,e))}</td><td class="n"><input inputmode="decimal" data-act="stcount" data-id="${esc(it.id)}" value="${esc(cv??'')}" style="width:100px;text-align:right" placeholder="${esc(it.unit)}"></td><td class="n${d!=null&&d<0?' neg':''}" id="cd_${esc(it.id)}">${d==null?'—':(d>0?'+':'')+fmt(d)}</td></tr>`}).join('')}</tbody></table></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Expected</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>${its.map(it=>{const e=lvl(L,K.store,it.id),cv=K.counts[it.id],d=cv===''||cv==null?null:num(cv)-e;const ingr=looseIngr(it.id);return`<tr><td>${esc(it.name)}${ingr?'<br><small class="meta">ingredient — a fall since the last count is what was used</small>':''}</td><td class="n">${esc(fmtQ(it,e))}</td><td class="n"><input inputmode="decimal" data-act="stcount" data-id="${esc(it.id)}" value="${esc(cv??'')}" style="width:100px;text-align:right" placeholder="${esc(it.unit)}"></td><td class="n${d!=null&&d<0?' neg':''}" id="cd_${esc(it.id)}">${d==null?'—':(d>0?'+':'')+fq(d)}</td></tr>`}).join('')}</tbody></table></div>
     <div class="actions" style="margin:0"><button class="pri" data-act="stcnt"${noWrite()}>Save stock-take</button><span class="meta">Saving sets the store to the counted quantities and records any shortage.</span></div></div>`}
   else if(v==='moves'){const ms=Object.entries(S.stock).map(([id,m])=>({id,...m})).filter(m=>m.branch===b&&m.date>=addDays(today,-31)).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.at||0)-(a.at||0));
     const tn={receive:'Delivery in',issue:'Issue',sale:'Sales (orders)',count:'Stock-take'};
@@ -578,10 +606,10 @@ async function saveCnt(){const K=ST.cnt,L=stockLevels(branch),lines=Object.entri
 async function writeSaleStock(){if(S.odate!==S.date)return;const agg={},cogs={},sales={},si=stockItems(),all=allItems();
   for(const[oid,o]of Object.entries(S.orders)){if(o.branch!==branch||o.date!==S.date||o.status!=='Paid')continue;
     for(const i of oItems(oid)){const q=num(i.qty);sales[i.dept]=(sales[i.dept]||0)+q*num(i.price);
-      const full=all.find(x=>x.id===i.itemId)||all.find(x=>x.name.trim().toLowerCase()===String(i.item).trim().toLowerCase()&&(x.depts||[]).includes(i.dept));
-      if(full&&num(full.cost))cogs[i.dept]=(cogs[i.dept]||0)+q*unitCost(full);
-      const it=si.find(x=>x.id===i.itemId)||si.find(x=>String(x.soldAs).trim().toLowerCase()===String(i.item).trim().toLowerCase()&&(!(x.depts||[]).length||(x.depts||[]).includes(i.dept)));if(!it)continue;
-      const k=i.dept+'|'+it.id;agg[k]=(agg[k]||0)+q*(num(it.perSale)||1)}}
+      const full=all.find(x=>x.id===i.itemId)||all.find(x=>x.name.trim().toLowerCase()===String(i.item).split(' — ')[0].trim().toLowerCase()&&(x.depts||[]).includes(i.dept));if(!full)continue;
+      const ch=i.choice?(full.choice?.options||[]).find(o=>o.item===i.choice):null,comps=hasRecipe(full)?[...usesOf(full),...(ch?[ch]:[])]:(full.stock?[{item:full.id,qty:1}]:[]);
+      cogs[i.dept]=(cogs[i.dept]||0)+q*(hasRecipe(full)?recipeCost(full,i.choice):(num(full.cost)?unitCost(full):0));
+      for(const c of comps){if(!si.some(x=>x.id===c.item))continue;const k=i.dept+'|'+c.item;agg[k]=(agg[k]||0)+q*(num(c.qty)||1)}}}
   const lines=Object.entries(agg).map(([k,q])=>{const p=k.indexOf('|');return{store:k.slice(0,p),item:k.slice(p+1),qty:q}});
   if(!lines.length&&!Object.keys(sales).length&&!S.stock['sale_'+branch+'_'+S.date])return;
   try{await S.db.doc('stock/'+`sale_${branch}_${S.date}`).set({type:'sale',branch,date:S.date,lines,cogs,sales,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()})}catch{toast('Sales saved, but stock could not be updated')}}
@@ -615,13 +643,14 @@ function renderOrders(){
 async function saveSuppliers(list,msg){await write(()=>S.db.doc('config/main').set({...clone(CFG),suppliers:list}),msg)}
 async function saveSupForm(){const P=S.supf,name=String(P.name||'').trim();if(!name)return toast('Enter the supplier name');
   const list=clone(CFG.suppliers||[]);if(list.some(s=>s.id!==P.id&&String(s.name).trim().toLowerCase()===name.toLowerCase()))return toast('That supplier is already on the list — use Edit');
-  const keep=['name','phone','contact','payMethod','bank','accName','accNo','bankBranch','network','momoNo','momoName','payee','payNote'],s={id:P.id||uid(),depts:P.depts||[]};for(const k of keep)s[k]=String(P[k]||'').trim();s.name=name;if(s.payMethod==='Mobile money'&&!s.network)s.network='MTN';
+  if(!(P.serves||[]).length)return toast('Tick at least one branch department this supplier serves');
+  const keep=['name','phone','contact','payMethod','bank','accName','accNo','bankBranch','network','momoNo','momoName','payee','payNote'],s={id:P.id||uid(),serves:P.serves||[],depts:[...new Set((P.serves||[]).map(k=>k.slice(k.indexOf('|')+1)))]};for(const k of keep)s[k]=String(P[k]||'').trim();s.name=name;if(s.payMethod==='Mobile money'&&!s.network)s.network='MTN';
   const i=list.findIndex(x=>x.id===s.id);if(i>=0)list[i]=s;else list.push(s);
   await saveSuppliers(list,i>=0?`${name} updated`:`${name} added — enter the next supplier`);S.supf={id:'',depts:[]};renderSettings();const f=document.querySelector('[data-act=spf][data-f=name]');if(f&&i<0)f.focus()}
 function supAction(a,t){
   if(a==='spfsave')saveSupForm().catch(()=>{});
   else if(a==='spfcancel'){S.supf={id:'',depts:[]};renderSettings()}
-  else if(a==='spedit'){const s=(CFG.suppliers||[]).find(x=>x.id===t.dataset.id);if(!s)return true;S.supf=clone(s);renderSettings();document.getElementById('supform')?.scrollIntoView?.({block:'start'})}
+  else if(a==='spedit'){const s=(CFG.suppliers||[]).find(x=>x.id===t.dataset.id);if(!s)return true;S.supf=clone(s);if(!(S.supf.serves||[]).length)S.supf.serves=Object.entries(CFG.branches).flatMap(([b,br])=>br.depts.filter(d=>!(s.depts||[]).length||s.depts.includes(d)).map(d=>b+'|'+d));renderSettings();document.getElementById('supform')?.scrollIntoView?.({block:'start'})}
   else if(a==='spdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete';return true}const s=(CFG.suppliers||[]).find(x=>x.id===t.dataset.id);saveSuppliers((CFG.suppliers||[]).filter(x=>x.id!==t.dataset.id),`${s?.name||'Supplier'} deleted`).then(()=>{if(S.supf?.id===t.dataset.id)S.supf={id:'',depts:[]};renderSettings()}).catch(()=>{})}
   else return false;return true;
 }
@@ -706,7 +735,7 @@ function renderSettings(){
   <h2>Customer receipt</h2><p class="meta">Shown at the top and bottom of the receipt printed for customers. The logo is shrunk to fit a slip printer.</p>
   <div class="two"><label>Business name on receipt<input data-act="srcpt" data-f="name" value="${esc(SD.receipt?.name||'')}" placeholder="e.g. Nabisere"${ro}></label>
   <label>Logo<input type="file" accept="image/*" data-act="slogo"${ro}></label>
-  <label>Header lines (address, phone, TIN)<textarea data-act="srcpt" data-f="header" rows="3"${ro}>${esc(SD.receipt?.header||'')}</textarea></label>
+${Object.entries(SD.branches).map(([k,b])=>`<label>${esc(b.name)} header lines (address, phone, TIN)<textarea data-act="srcpth" data-b="${esc(k)}" rows="3"${ro}>${esc(SD.receipt?.headers?.[k]??SD.receipt?.header??'')}</textarea></label>`).join('')}
   <label>Footer<textarea data-act="srcpt" data-f="footer" rows="3" placeholder="Thank you for your visit!"${ro}>${esc(SD.receipt?.footer||'')}</textarea></label></div>
   ${SD.receipt?.logo?`<div class="actions"><img src="${esc(SD.receipt.logo)}" alt="Logo" style="max-width:140px;max-height:90px;background:#fff;padding:6px;border-radius:8px"><button class="sm" data-act="rmlogo"${ro}>Remove logo</button></div>`:''}
   ${itemsEditor(ro)}
@@ -721,9 +750,9 @@ function renderSettings(){
     ${P.payMethod==='Mobile money'?`<label>Network<select data-act="spf" data-f="network">${['MTN','Airtel'].map(n=>`<option${n===(P.network||'MTN')?' selected':''}>${n}</option>`).join('')}</select></label>`+sf('momoNo','Mobile money number','07…')+sf('momoName','Registered name',''):''}
     ${P.payMethod==='Cheque'?sf('payee','Cheque payable to',''):''}
     ${P.payMethod?sf('payNote','Payment notes','e.g. pays on delivery, 30 days credit'):''}</div>
-    <div class="chk"><b style="font-size:14px">Departments:</b>${allD.map(d=>`<label><input type="checkbox" data-act="spfd" data-d="${esc(d)}"${(P.depts||[]).includes(d)?' checked':''}>${esc(d)}</label>`).join('')}</div>
+    <div style="display:grid;gap:6px"><b style="font-size:14px">Serves (tick each branch department this supplier delivers to):</b>${Object.entries(CFG.branches).map(([b,br])=>`<div class="chk"><span style="font-size:14px;min-width:150px">${esc(br.name)}:</span>${br.depts.map(d=>`<label><input type="checkbox" data-act="spfd" data-d="${esc(b+'|'+d)}"${(P.serves||[]).includes(b+'|'+d)?' checked':''}>${esc(d)}</label>`).join('')}</div>`).join('')}</div>
     <div class="actions" style="margin:0"><button class="pri" data-act="spfsave">${ed?'Save changes':'Add supplier'}</button><button data-act="spfcancel">${ed?'Cancel':'Clear'}</button></div></div>`;
-  h+=`<h2>Suppliers list</h2>`+(sl.length?`<div class="scroll"><table class="stack"><thead><tr><th>Supplier</th><th>Phone / contact</th><th>Payment</th><th>Departments</th><th></th></tr></thead><tbody>${[...sl].sort((a,b)=>String(a.name).localeCompare(b.name)).map(s=>`<tr${s.id===P.id?' style="background:var(--pan2)"':''}><td><b>${esc(s.name)}</b></td><td>${esc([s.phone,s.contact].filter(Boolean).join(' · '))||'—'}</td><td class="meta">${esc(supPay(s))||'—'}</td><td>${esc((s.depts||[]).join(', '))||'—'}</td><td>${ro?'':`<span style="display:flex;gap:6px"><button class="sm" data-act="spedit" data-id="${esc(s.id)}">Edit</button><button class="sm" data-act="spdel" data-id="${esc(s.id)}">Delete</button></span>`}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No suppliers yet.</p>`);
+  h+=`<h2>Suppliers list</h2>`+(sl.length?`<div class="scroll"><table class="stack"><thead><tr><th>Supplier</th><th>Phone / contact</th><th>Payment</th><th>Serves</th><th></th></tr></thead><tbody>${[...sl].sort((a,b)=>String(a.name).localeCompare(b.name)).map(s=>`<tr${s.id===P.id?' style="background:var(--pan2)"':''}><td><b>${esc(s.name)}</b></td><td>${esc([s.phone,s.contact].filter(Boolean).join(' · '))||'—'}</td><td class="meta">${esc(supPay(s))||'—'}</td><td>${esc(servesText(s))}</td><td>${ro?'':`<span style="display:flex;gap:6px"><button class="sm" data-act="spedit" data-id="${esc(s.id)}">Edit</button><button class="sm" data-act="spdel" data-id="${esc(s.id)}">Delete</button></span>`}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No suppliers yet.</p>`);
   // ---- sub-tabs ----
   const G=[['items','Items',['Items','Items register']],['suppliers','Suppliers',['Suppliers','Suppliers list']],['branches','Branches',['Branches']],['limits','Limits',['Requisition limits','Category limits']],['money','Money and accounts',['Bank accounts','Paying requisitions','Opening balances']],['receipt','Receipt',['Customer receipt']],['expenses','Expense types',['Other expense types']]];
   if(typeof accountHtml==='function')G.push(['password','My password',[]]);
@@ -961,15 +990,18 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='notes'){D.notes=t.value;mark()}
   else if(a==='ncr'){S.ncr??={};S.ncr[t.dataset.f]=t.value}
   else if(a==='stf'){stField(t)}
-  else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fmt(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
+  else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fq(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
   else if(a==='itf'){itemInput(t)}
+  else if(a==='ituse'){const F=S.itf,arr=t.dataset.k==='uses'?(F.uses??=[]):((F.choice??={label:'',options:[]}).options);arr[+t.dataset.i][t.dataset.f]=t.value;const e=document.getElementById('itfc');if(e)e.textContent=costLine({...F,price:num(F.price),cost:num(F.cost)})}
+  else if(a==='itchl'){(S.itf.choice??={label:'',options:[]}).label=t.value}
   else if(a==='spf'){S.supf[t.dataset.f]=t.value}
   else if(a==='siq'){S.iq=t.value;clearTimeout(S._iqT);S._iqT=setTimeout(()=>{renderSettings();const e=document.querySelector('[data-act=siq]');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},350)}
   else if(a==='rx'){const r=RX[+t.dataset.ri];r[t.dataset.f]=t.dataset.f==='amount'?num(t.value):t.value}
+  else if(a==='srcpth'){SD.receipt=clone(SD.receipt||{});SD.receipt.headers??={};SD.receipt.headers[t.dataset.b]=t.value;mark()}
   else if(a==='srcpt'){SD.receipt=clone(SD.receipt||{});SD.receipt[t.dataset.f]=t.value;mark()}
   else if(a==='sst'){SD.stock=clone(SD.stock||[]);const x=SD.stock[t.dataset.si];x[t.dataset.f]=['pack','perSale','minMain','minDept'].includes(t.dataset.f)?num(t.value):t.value;mark()}
   else if(a==='on'){OS[t.dataset.f]=t.value}
-  else if(a==='oi'&&!['dept','item'].includes(t.dataset.f)){OS[t.dataset.f]=t.value}
+  else if(a==='oi'&&!['dept','item','choice'].includes(t.dataset.f)){OS[t.dataset.f]=t.value}
   else if(a==='op'&&t.dataset.f==='pamt'){OS.pamt=t.value}
   else if(a==='smenu'){SD.menu=clone(SD.menu||{});SD.menu[t.dataset.key]=t.value.split('\n').map(l=>{const m=l.match(/^(.*?)[,;\t]\s*([\d,. ]+)\s*$/);return m?{name:m[1].trim(),price:num(m[2])}:{name:l.trim(),price:0}}).filter(x=>x.name);mark()}
   else if(a==='it'){const it=R.items[t.dataset.ii];it[t.dataset.f]=t.dataset.f==='price'?num(t.value):t.value;mark();recalcReq()}
@@ -990,17 +1022,18 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='stf'){if(stField(t))render()}
   else if(a==='sidept'){S.idept=t.value;renderSettings()}
   else if(a==='spfm'){S.supf.payMethod=t.value;renderSettings()}
-  else if(a==='spfd'){const P=S.supf;P.depts=t.checked?[...new Set([...(P.depts||[]),t.dataset.d])]:(P.depts||[]).filter(d=>d!==t.dataset.d)}
+  else if(a==='spfd'){const P=S.supf;P.serves=t.checked?[...new Set([...(P.serves||[]),t.dataset.d])]:(P.serves||[]).filter(d=>d!==t.dataset.d)}
   else if(a==='sibr'){S.ibr=t.value;renderSettings()}
   else if(a==='itfk'){itemToggle(t)}
   else if(a==='itfs'){S.itf.stock=t.checked;renderSettings()}
+  else if(a==='itfsold'){S.itf.sold=t.checked;renderSettings()}
   else if(a==='rx'){const r=RX[+t.dataset.ri];r[t.dataset.f]=t.dataset.f==='amount'?num(t.value):t.value}
   else if(a==='it'&&t.dataset.f==='item'){const it=R?.items[+t.dataset.ii],f=findItem(t.value,S.rdept);if(it&&f){if(!it.unit)it.unit=f.purchaseUnit||f.unit||'';if(!num(it.price)&&num(f.cost))it.price=num(f.cost);if(!it.sup&&(f.suppliers||[])[0])it.sup=f.suppliers[0];mark();renderReqs()}}
   else if(a==='slogo'){const f=t.files?.[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,360/im.width),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);SD.receipt=clone(SD.receipt||{});SD.receipt.logo=cv.toDataURL('image/png');SD.receipt.logoW=cv.width;SD.receipt.logoH=cv.height;mark();renderSettings();toast('Logo added — press Save settings')};im.onerror=()=>toast('That image could not be read');im.src=rd.result};rd.readAsDataURL(f)}
   else if(a==='sstd'){SD.stock=clone(SD.stock||[]);const x=SD.stock[t.dataset.si];x.depts??=[];x.depts=t.checked?[...new Set([...x.depts,t.dataset.d])]:x.depts.filter(d=>d!==t.dataset.d);mark()}
   else if(a==='cdate'){S.cdate=t.value||today;OS.sel='';render()}
   else if(a==='ncr'&&t.dataset.f==='dept'){S.ncr??={};S.ncr.dept=t.value}
-  else if(a==='oi'&&['dept','item'].includes(t.dataset.f)){OS[t.dataset.f]=t.value;if(t.dataset.f==='dept')OS.item='';render()}
+  else if(a==='oi'&&['dept','item','choice'].includes(t.dataset.f)){OS[t.dataset.f]=t.value;if(t.dataset.f==='dept')OS.item='';if(t.dataset.f!=='choice'){OS.choice='';render()}}
   else if(a==='op'&&t.dataset.f==='pm'){OS.pm=t.value;render()}
   else if(a==='week'){S.week=monday(t.value||today);R=null;render()}
   else if(a==='rdept'){S.rdept=t.value;R=null;render()}
