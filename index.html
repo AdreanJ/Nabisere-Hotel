@@ -608,11 +608,12 @@ function renderOrders(){
   let h=`<div class="bar"><label>Week starting (Monday)<input type="date" data-act="week" value="${S.week}"></label>${branchSel('ob',S.ob,true)}<button class="sm" data-act="pdforders"${sups.length?'':' disabled'}>Print all orders (PDF)</button><span class="meta">Submitted and approved requisitions, combined per supplier. Same item for several departments is added together.</span></div>`;
   if(!sups.length)h+=`<p class="empty">No submitted requisitions for the week of ${nice(S.week)} yet.</p>`;
   for(const k of sups){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=Object.values(g[k]);const t=rows.reduce((a,r)=>a+r.amt,0);
-    h+=`<div class="panel sup"><div class="bar" style="margin-bottom:10px;justify-content:space-between"><div><h3>${esc(s?.name||'No supplier chosen')}</h3><span class="meta">${esc(s?.phone||'')}</span></div><span style="display:flex;gap:8px"><button class="sm" data-act="pdforder" data-k="${esc(k)}">Print (PDF)</button><button class="sm" data-act="copyorder" data-k="${esc(k)}">Copy order</button></span></div>
+    h+=`<div class="panel sup"><div class="bar" style="margin-bottom:10px;justify-content:space-between"><div><h3>${esc(s?.name||'No supplier chosen')}</h3><span class="meta">${esc([s?.phone,s?.contact].filter(Boolean).join(' · '))}</span>${supPay(s)?`<br><span class="meta"><b>Pay:</b> ${esc(supPay(s))}</span>`:''}</div><span style="display:flex;gap:8px"><button class="sm" data-act="pdforder" data-k="${esc(k)}">Print (PDF)</button><button class="sm" data-act="copyorder" data-k="${esc(k)}">Copy order</button></span></div>
     <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Total qty</th><th>Unit</th><th>For</th><th class="n">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.item)}</td><td class="n b">${fmt(r.qty)}</td><td>${esc(r.unit)}</td><td class="meta">${esc(r.parts.join(' · '))}</td><td class="n">${fmt(r.amt)}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="4">Order total</th><td class="n">${fmt(t)}</td></tr></tfoot></table></div></div>`}
   $('#view').innerHTML=h;
 }
-function copyOrder(k){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=Object.values(orderGroups()[k]||{});const txt=`Order for ${s?.name||'supplier'} — week of ${nice(S.week)}\n`+rows.map(r=>`- ${r.item}: ${fmt(r.qty)} ${r.unit} (${r.parts.join(', ')})`).join('\n')+`\nTotal: UGX ${fmt(rows.reduce((a,r)=>a+r.amt,0))}`;navigator.clipboard.writeText(txt).then(()=>toast('Order copied — paste it into WhatsApp or email'),()=>toast('Copy was blocked by the browser'))}
+function supPay(s){if(!s?.payMethod)return'';const m=s.payMethod;const b=m==='Bank transfer'?['Bank transfer',s.bank,s.accName&&'A/c name '+s.accName,s.accNo&&'A/c no. '+s.accNo,s.bankBranch].filter(Boolean).join(', '):m==='Mobile money'?[`${s.network||'MTN'} mobile money`,s.momoNo,s.momoName].filter(Boolean).join(', '):m==='Cheque'?['Cheque',s.payee&&'payable to '+s.payee].filter(Boolean).join(', '):m;return b+(s.payNote?' — '+s.payNote:'')}
+function copyOrder(k){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=Object.values(orderGroups()[k]||{});const txt=`Order for ${s?.name||'supplier'} — week of ${nice(S.week)}\n`+rows.map(r=>`- ${r.item}: ${fmt(r.qty)} ${r.unit} (${r.parts.join(', ')})`).join('\n')+`\nTotal: UGX ${fmt(rows.reduce((a,r)=>a+r.amt,0))}`+(supPay(s)?`\nPayment: ${supPay(s)}`:'');navigator.clipboard.writeText(txt).then(()=>toast('Order copied — paste it into WhatsApp or email'),()=>toast('Copy was blocked by the browser'))}
 
 /* ---------- Monthly reports ---------- */
 function renderReports(){
@@ -698,10 +699,28 @@ function renderSettings(){
   ${itemsEditor(ro)}
   <h2>Other expense types</h2><p class="meta">The kinds of monthly expenses (for example rent, salaries, electricity). One per line. They appear as choices on the Other expenses tab.</p>
   <textarea data-act="sexp" rows="5"${ro}>${esc((SD.expTypes||[]).join('\n'))}</textarea>`;
-  h+=`<h2>Suppliers</h2><p class="meta">Tick every department a supplier serves — for example, the drinking water supplier ticks both Bar and Accommodation. Their items are then combined into one order.</p>`;
+  const PM=['Bank transfer','Mobile money','Cash','Cheque'];
+  h+=`<h2>Suppliers</h2><p class="meta">Tick every department a supplier serves — for example, the drinking water supplier ticks both Bar and Accommodation. Their items are then combined into one order. Payment details show on supplier orders.</p>`;
   if(!SD.suppliers.length)h+=`<p class="empty">No suppliers yet.</p>`;
-  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Supplier</th><th>Phone</th><th>Supplies departments</th><th></th></tr></thead><tbody>${SD.suppliers.map((s,si)=>`<tr><td><input data-act="ss" data-si="${si}" data-f="name" value="${esc(s.name)}" placeholder="Supplier name" style="width:100%"${ro}></td><td><input data-act="ss" data-si="${si}" data-f="phone" value="${esc(s.phone)}" placeholder="07…" style="width:140px"${ro}></td><td><div class="chk">${allD.map(d=>`<label><input type="checkbox" data-act="sdep" data-si="${si}" data-d="${esc(d)}"${s.depts?.includes(d)?' checked':''}${ro}>${esc(d)}</label>`).join('')}</div></td><td><button class="sm" data-act="delsup" data-si="${si}"${ro}>Remove</button></td></tr>`).join('')}</tbody></table></div>`;
-  h+=`<div class="actions"><button class="sm" data-act="addsup"${ro}>+ Add supplier</button></div><div class="actions"><button class="pri" data-act="savecfg"${ro}>Save settings</button><span class="pill warn" id="dirty" hidden>Unsaved changes</span></div>`;
+  else h+=SD.suppliers.map((s,si)=>{const f=(k,l,ph,w)=>`<label>${l}<input data-act="ss" data-si="${si}" data-f="${k}" value="${esc(s[k]||'')}" placeholder="${ph||''}"${ro}></label>`,pm=s.payMethod||'';
+    return`<div class="panel" style="margin-bottom:12px;display:grid;gap:10px"><div class="two" style="gap:10px">${f('name','Supplier name','e.g. Crown Beverages')}${f('phone','Phone','07…')}${f('contact','Contact person','')}
+    <label>How they are paid<select data-act="sspm" data-si="${si}"${ro}><option value="">Choose</option>${PM.map(m=>`<option${m===pm?' selected':''}>${m}</option>`).join('')}</select></label>
+    ${pm==='Bank transfer'?f('bank','Bank','e.g. Stanbic, Centenary')+f('accName','Account name','')+f('accNo','Account number','')+f('bankBranch','Bank branch',''):''}
+    ${pm==='Mobile money'?`<label>Network<select data-act="ss" data-si="${si}" data-f="network"${ro}>${['MTN','Airtel'].map(n=>`<option${n===s.network?' selected':''}>${n}</option>`).join('')}</select></label>`+f('momoNo','Mobile money number','07…')+f('momoName','Registered name',''):''}
+    ${pm==='Cheque'?f('payee','Cheque payable to',''):''}
+    ${pm?f('payNote','Payment notes','e.g. pays on delivery, 30 days credit'):''}</div>
+    <div class="chk"><b style="font-size:14px">Departments:</b>${allD.map(d=>`<label><input type="checkbox" data-act="sdep" data-si="${si}" data-d="${esc(d)}"${s.depts?.includes(d)?' checked':''}${ro}>${esc(d)}</label>`).join('')}</div>
+    <div class="actions" style="margin:0"><button class="sm" data-act="delsup" data-si="${si}"${ro}>Remove supplier</button></div></div>`}).join('');
+  h+=`<div class="actions"><button class="sm" data-act="addsup"${ro}>+ Add supplier</button></div>`;
+  // ---- sub-tabs ----
+  const G=[['items','Items',['Items','Items register']],['suppliers','Suppliers',['Suppliers']],['branches','Branches',['Branches']],['limits','Limits',['Requisition limits','Category limits']],['money','Money and accounts',['Bank accounts','Paying requisitions','Opening balances']],['receipt','Receipt',['Customer receipt']],['expenses','Expense types',['Other expense types']]];
+  if(typeof accountHtml==='function')G.push(['password','My password',[]]);
+  S.stab??='items';if(!G.some(g=>g[0]===S.stab))S.stab='items';
+  const parts=h.split(/(?=<h2[ >])/);let head='',out={};let cur=null;
+  for(const part of parts){const m=part.match(/^<h2[^>]*>([^<]*)/);if(!m){if(cur)out[cur]+=part;else head+=part;continue}const t=m[1].trim();const g=G.find(g=>g[2].some(x=>t.startsWith(x)));cur=g?g[0]:(cur||'items');out[cur]=(out[cur]||'')+part}
+  h=head+`<div class="bar" style="gap:6px">${G.map(([k,l])=>`<button class="sm${k===S.stab?' pri':''}" data-act="stab" data-v="${k}">${esc(l)}</button>`).join('')}</div>`+(out[S.stab]||'');
+  if(!['items','password'].includes(S.stab))h+=`<div class="actions"><button class="pri" data-act="savecfg"${ro}>Save settings</button><span class="pill warn" id="dirty" hidden>Unsaved changes</span><span class="meta">Saves all settings tabs together.</span></div>`;
+  else if(dirty&&S.stab==='items')h+=`<p class="meta">You have unsaved changes on other settings tabs — open one and press Save settings.</p>`;
   $('#view').innerHTML=h;const dd=$('#dirty');if(dd)dd.hidden=!dirty;
 }
 async function saveCfg(){
@@ -908,6 +927,7 @@ function pdfOrders(only){
   const g=orderGroups(),ks=only?[only]:Object.keys(g);
   makePdf(P=>{for(const k of ks){const s=(CFG.suppliers||[]).find(x=>x.id===k),rows=Object.values(g[k]||{}),t=rows.reduce((a,r)=>a+r.amt,0);
     ptitle(P,`Supplier order: ${s?.name||'No supplier chosen'}`,`${s?.phone?'Phone '+s.phone+'   |   ':''}Week ${longd(S.week)} to ${longd(addDays(S.week,6))}   |   ${S.ob==='all'?'Both branches':bname(S.ob)}   |   amounts in UGX`);
+    if(supPay(s))ptext(P,'Payment: '+supPay(s).replace(/—/g,'-'));
     ptable(P,['#','Item','Total qty','Unit','For (branch, department: qty)','Amount'],rows.map((r,n)=>[n+1,r.item,fmt(r.qty),r.unit||'',r.parts.join('\n'),fmt(r.amt)]),['','Order total','','','',fmt(t)],[2,5]);
     psign(P,['Ordered by','Delivered by (supplier)','Received and checked by'])}
   },only?`Order ${(CFG.suppliers||[]).find(x=>x.id===only)?.name||'supplier'} ${S.week}`:`Supplier orders ${S.week}`,ks.length?'':'No submitted requisitions for this week yet');
@@ -915,7 +935,7 @@ function pdfOrders(only){
 
 /* ---------- plumbing ---------- */
 async function write(fn,msg){if(!S.db)return toast('Not connected yet');try{await fn();toast(msg)}catch(e){if(e?.code==='permission-denied')toast('You do not have permission to change this');else if(e?.code==='resource-exhausted')toast('Daily free limit reached — try again tomorrow');else toast('Could not save — check your connection and try again');throw e}}
-const views={daily:renderDaily,cust:renderCust,stores:renderStores,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
+const views={daily:renderDaily,cust:renderCust,stores:renderStores,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();if(S.stab==='password')$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
 function lowBadge(){const e=document.getElementById('storestab');if(!e)return;let n=0;try{if(stockItems().length)n=allowedB().reduce((a,b)=>a+lowList(b).length,0)}catch{}e.textContent='Stores'+(n?` (${n} low)`:'')}
 function render(){if(!S.me)return;if(!S.admin)branch=S.me.branch;lowBadge();for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+S.tab);if(!CFG.branches[branch])branch=Object.keys(CFG.branches)[0];views[S.tab]()}
 function route(){const t=location.hash.slice(1);const lim={staff:['cust','settings'],store:['stores','settings']}[S.me?.role],ok=lim?lim.includes(t):(t!=='team'||S.admin);S.tab=views[t]&&ok?t:(lim?lim[0]:'daily');D=R=SD=null;dirty=false;render()}
@@ -956,6 +976,7 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='date'){S.date=t.value||today;D=null;render()}
   else if(a==='stf'){if(stField(t))render()}
   else if(a==='sidept'){S.idept=t.value;renderSettings()}
+  else if(a==='sspm'){SD.suppliers[t.dataset.si].payMethod=t.value;mark();renderSettings()}
   else if(a==='sibr'){S.ibr=t.value;renderSettings()}
   else if(a==='itfk'){itemToggle(t)}
   else if(a==='itfs'){S.itf.stock=t.checked;renderSettings()}
@@ -1020,6 +1041,7 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='pdforder')pdfOrders(t.dataset.k);
   else if(a==='pay')pay(t.dataset.id,+t.dataset.i).catch(()=>{});
   else if(a==='rmlogo'){SD.receipt=clone(SD.receipt||{});delete SD.receipt.logo;mark();renderSettings()}
+  else if(a==='stab'){S.stab=t.dataset.v;renderSettings();scrollTo({top:0})}
   else if(a==='addstock'){SD.stock=clone(SD.stock||[]);SD.stock.push({id:uid(),name:'',unit:'',packUnit:'',pack:1,depts:[],soldAs:'',perSale:1,minMain:0,minDept:0});mark();renderSettings()}
   else if(a==='delstock'){SD.stock=clone(SD.stock||[]);SD.stock.splice(+t.dataset.si,1);mark();renderSettings()}
   else if(a==='addsup'){SD.suppliers.push({id:uid(),name:'',phone:'',depts:[]});mark();renderSettings()}
