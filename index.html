@@ -612,6 +612,19 @@ function renderOrders(){
     <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Total qty</th><th>Unit</th><th>For</th><th class="n">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.item)}</td><td class="n b">${fmt(r.qty)}</td><td>${esc(r.unit)}</td><td class="meta">${esc(r.parts.join(' · '))}</td><td class="n">${fmt(r.amt)}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="4">Order total</th><td class="n">${fmt(t)}</td></tr></tfoot></table></div></div>`}
   $('#view').innerHTML=h;
 }
+async function saveSuppliers(list,msg){await write(()=>S.db.doc('config/main').set({...clone(CFG),suppliers:list}),msg)}
+async function saveSupForm(){const P=S.supf,name=String(P.name||'').trim();if(!name)return toast('Enter the supplier name');
+  const list=clone(CFG.suppliers||[]);if(list.some(s=>s.id!==P.id&&String(s.name).trim().toLowerCase()===name.toLowerCase()))return toast('That supplier is already on the list — use Edit');
+  const keep=['name','phone','contact','payMethod','bank','accName','accNo','bankBranch','network','momoNo','momoName','payee','payNote'],s={id:P.id||uid(),depts:P.depts||[]};for(const k of keep)s[k]=String(P[k]||'').trim();s.name=name;if(s.payMethod==='Mobile money'&&!s.network)s.network='MTN';
+  const i=list.findIndex(x=>x.id===s.id);if(i>=0)list[i]=s;else list.push(s);
+  await saveSuppliers(list,i>=0?`${name} updated`:`${name} added — enter the next supplier`);S.supf={id:'',depts:[]};renderSettings();const f=document.querySelector('[data-act=spf][data-f=name]');if(f&&i<0)f.focus()}
+function supAction(a,t){
+  if(a==='spfsave')saveSupForm().catch(()=>{});
+  else if(a==='spfcancel'){S.supf={id:'',depts:[]};renderSettings()}
+  else if(a==='spedit'){const s=(CFG.suppliers||[]).find(x=>x.id===t.dataset.id);if(!s)return true;S.supf=clone(s);renderSettings();document.getElementById('supform')?.scrollIntoView?.({block:'start'})}
+  else if(a==='spdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete';return true}const s=(CFG.suppliers||[]).find(x=>x.id===t.dataset.id);saveSuppliers((CFG.suppliers||[]).filter(x=>x.id!==t.dataset.id),`${s?.name||'Supplier'} deleted`).then(()=>{if(S.supf?.id===t.dataset.id)S.supf={id:'',depts:[]};renderSettings()}).catch(()=>{})}
+  else return false;return true;
+}
 function supPay(s){if(!s?.payMethod)return'';const m=s.payMethod;const b=m==='Bank transfer'?['Bank transfer',s.bank,s.accName&&'A/c name '+s.accName,s.accNo&&'A/c no. '+s.accNo,s.bankBranch].filter(Boolean).join(', '):m==='Mobile money'?[`${s.network||'MTN'} mobile money`,s.momoNo,s.momoName].filter(Boolean).join(', '):m==='Cheque'?['Cheque',s.payee&&'payable to '+s.payee].filter(Boolean).join(', '):m;return b+(s.payNote?' — '+s.payNote:'')}
 function copyOrder(k){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=Object.values(orderGroups()[k]||{});const txt=`Order for ${s?.name||'supplier'} — week of ${nice(S.week)}\n`+rows.map(r=>`- ${r.item}: ${fmt(r.qty)} ${r.unit} (${r.parts.join(', ')})`).join('\n')+`\nTotal: UGX ${fmt(rows.reduce((a,r)=>a+r.amt,0))}`+(supPay(s)?`\nPayment: ${supPay(s)}`:'');navigator.clipboard.writeText(txt).then(()=>toast('Order copied — paste it into WhatsApp or email'),()=>toast('Copy was blocked by the browser'))}
 
@@ -699,21 +712,20 @@ function renderSettings(){
   ${itemsEditor(ro)}
   <h2>Other expense types</h2><p class="meta">The kinds of monthly expenses (for example rent, salaries, electricity). One per line. They appear as choices on the Other expenses tab.</p>
   <textarea data-act="sexp" rows="5"${ro}>${esc((SD.expTypes||[]).join('\n'))}</textarea>`;
-  const PM=['Bank transfer','Mobile money','Cash','Cheque'];
-  h+=`<h2>Suppliers</h2><p class="meta">Tick every department a supplier serves — for example, the drinking water supplier ticks both Bar and Accommodation. Their items are then combined into one order. Payment details show on supplier orders.</p>`;
-  if(!SD.suppliers.length)h+=`<p class="empty">No suppliers yet.</p>`;
-  else h+=SD.suppliers.map((s,si)=>{const f=(k,l,ph,w)=>`<label>${l}<input data-act="ss" data-si="${si}" data-f="${k}" value="${esc(s[k]||'')}" placeholder="${ph||''}"${ro}></label>`,pm=s.payMethod||'';
-    return`<div class="panel" style="margin-bottom:12px;display:grid;gap:10px"><div class="two" style="gap:10px">${f('name','Supplier name','e.g. Crown Beverages')}${f('phone','Phone','07…')}${f('contact','Contact person','')}
-    <label>How they are paid<select data-act="sspm" data-si="${si}"${ro}><option value="">Choose</option>${PM.map(m=>`<option${m===pm?' selected':''}>${m}</option>`).join('')}</select></label>
-    ${pm==='Bank transfer'?f('bank','Bank','e.g. Stanbic, Centenary')+f('accName','Account name','')+f('accNo','Account number','')+f('bankBranch','Bank branch',''):''}
-    ${pm==='Mobile money'?`<label>Network<select data-act="ss" data-si="${si}" data-f="network"${ro}>${['MTN','Airtel'].map(n=>`<option${n===s.network?' selected':''}>${n}</option>`).join('')}</select></label>`+f('momoNo','Mobile money number','07…')+f('momoName','Registered name',''):''}
-    ${pm==='Cheque'?f('payee','Cheque payable to',''):''}
-    ${pm?f('payNote','Payment notes','e.g. pays on delivery, 30 days credit'):''}</div>
-    <div class="chk"><b style="font-size:14px">Departments:</b>${allD.map(d=>`<label><input type="checkbox" data-act="sdep" data-si="${si}" data-d="${esc(d)}"${s.depts?.includes(d)?' checked':''}${ro}>${esc(d)}</label>`).join('')}</div>
-    <div class="actions" style="margin:0"><button class="sm" data-act="delsup" data-si="${si}"${ro}>Remove supplier</button></div></div>`}).join('');
-  h+=`<div class="actions"><button class="sm" data-act="addsup"${ro}>+ Add supplier</button></div>`;
+  const PM=['Bank transfer','Mobile money','Cash','Cheque'],sl=CFG.suppliers||[];S.supf??={id:'',depts:[]};const P=S.supf,ed=!!P.id;
+  const sf=(k,l,ph)=>`<label>${l}<input data-act="spf" data-f="${k}" value="${esc(P[k]||'')}" placeholder="${ph||''}"></label>`;
+  h+=`<h2 id="supform">Suppliers</h2><p class="meta">Add one supplier at a time. Tick every department a supplier serves — for example, the drinking water supplier ticks both Bar and Accommodation, so their items are combined into one order. Payment details show on supplier orders.</p>`;
+  if(!ro)h+=`<div class="panel" style="display:grid;gap:10px;${ed?'outline:2px solid var(--rose)':''}"><b>${ed?'Edit supplier: '+esc(P.name):'New supplier'}</b><div class="two" style="gap:10px">${sf('name','Supplier name','e.g. Crown Beverages')}${sf('phone','Phone','07…')}${sf('contact','Contact person','')}
+    <label>How they are paid<select data-act="spfm"><option value="">Choose</option>${PM.map(m=>`<option${m===P.payMethod?' selected':''}>${m}</option>`).join('')}</select></label>
+    ${P.payMethod==='Bank transfer'?sf('bank','Bank','e.g. Stanbic, Centenary')+sf('accName','Account name','')+sf('accNo','Account number','')+sf('bankBranch','Bank branch',''):''}
+    ${P.payMethod==='Mobile money'?`<label>Network<select data-act="spf" data-f="network">${['MTN','Airtel'].map(n=>`<option${n===(P.network||'MTN')?' selected':''}>${n}</option>`).join('')}</select></label>`+sf('momoNo','Mobile money number','07…')+sf('momoName','Registered name',''):''}
+    ${P.payMethod==='Cheque'?sf('payee','Cheque payable to',''):''}
+    ${P.payMethod?sf('payNote','Payment notes','e.g. pays on delivery, 30 days credit'):''}</div>
+    <div class="chk"><b style="font-size:14px">Departments:</b>${allD.map(d=>`<label><input type="checkbox" data-act="spfd" data-d="${esc(d)}"${(P.depts||[]).includes(d)?' checked':''}>${esc(d)}</label>`).join('')}</div>
+    <div class="actions" style="margin:0"><button class="pri" data-act="spfsave">${ed?'Save changes':'Add supplier'}</button><button data-act="spfcancel">${ed?'Cancel':'Clear'}</button></div></div>`;
+  h+=`<h2>Suppliers list</h2>`+(sl.length?`<div class="scroll"><table class="stack"><thead><tr><th>Supplier</th><th>Phone / contact</th><th>Payment</th><th>Departments</th><th></th></tr></thead><tbody>${[...sl].sort((a,b)=>String(a.name).localeCompare(b.name)).map(s=>`<tr${s.id===P.id?' style="background:var(--pan2)"':''}><td><b>${esc(s.name)}</b></td><td>${esc([s.phone,s.contact].filter(Boolean).join(' · '))||'—'}</td><td class="meta">${esc(supPay(s))||'—'}</td><td>${esc((s.depts||[]).join(', '))||'—'}</td><td>${ro?'':`<span style="display:flex;gap:6px"><button class="sm" data-act="spedit" data-id="${esc(s.id)}">Edit</button><button class="sm" data-act="spdel" data-id="${esc(s.id)}">Delete</button></span>`}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No suppliers yet.</p>`);
   // ---- sub-tabs ----
-  const G=[['items','Items',['Items','Items register']],['suppliers','Suppliers',['Suppliers']],['branches','Branches',['Branches']],['limits','Limits',['Requisition limits','Category limits']],['money','Money and accounts',['Bank accounts','Paying requisitions','Opening balances']],['receipt','Receipt',['Customer receipt']],['expenses','Expense types',['Other expense types']]];
+  const G=[['items','Items',['Items','Items register']],['suppliers','Suppliers',['Suppliers','Suppliers list']],['branches','Branches',['Branches']],['limits','Limits',['Requisition limits','Category limits']],['money','Money and accounts',['Bank accounts','Paying requisitions','Opening balances']],['receipt','Receipt',['Customer receipt']],['expenses','Expense types',['Other expense types']]];
   if(typeof accountHtml==='function')G.push(['password','My password',[]]);
   S.stab??='items';if(!G.some(g=>g[0]===S.stab))S.stab='items';
   const parts=h.split(/(?=<h2[ >])/);let head='',out={};let cur=null;
@@ -725,7 +737,7 @@ function renderSettings(){
 }
 async function saveCfg(){
   for(const b of Object.values(SD.branches)){if(!b.depts.length||!b.methods.length)return toast('Each branch needs departments and payment methods')}
-  SD.suppliers=SD.suppliers.filter(s=>String(s.name||'').trim());
+  SD.suppliers=clone(CFG.suppliers||[]);
   SD.items=clone(allItems());
   SD.stock=(SD.stock||[]).filter(x=>String(x.name||'').trim()).map(x=>({...x,name:String(x.name).trim(),unit:String(x.unit||'unit').trim()||'unit',pack:num(x.pack)||1,perSale:num(x.perSale)||1}));
   for(const k of Object.keys(SD.cats||{})){SD.cats[k]=SD.cats[k].filter(c=>String(c.name||'').trim());if(!SD.cats[k].length)delete SD.cats[k]}
@@ -951,6 +963,7 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='stf'){stField(t)}
   else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fmt(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
   else if(a==='itf'){itemInput(t)}
+  else if(a==='spf'){S.supf[t.dataset.f]=t.value}
   else if(a==='siq'){S.iq=t.value;clearTimeout(S._iqT);S._iqT=setTimeout(()=>{renderSettings();const e=document.querySelector('[data-act=siq]');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},350)}
   else if(a==='rx'){const r=RX[+t.dataset.ri];r[t.dataset.f]=t.dataset.f==='amount'?num(t.value):t.value}
   else if(a==='srcpt'){SD.receipt=clone(SD.receipt||{});SD.receipt[t.dataset.f]=t.value;mark()}
@@ -976,7 +989,8 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='date'){S.date=t.value||today;D=null;render()}
   else if(a==='stf'){if(stField(t))render()}
   else if(a==='sidept'){S.idept=t.value;renderSettings()}
-  else if(a==='sspm'){SD.suppliers[t.dataset.si].payMethod=t.value;mark();renderSettings()}
+  else if(a==='spfm'){S.supf.payMethod=t.value;renderSettings()}
+  else if(a==='spfd'){const P=S.supf;P.depts=t.checked?[...new Set([...(P.depts||[]),t.dataset.d])]:(P.depts||[]).filter(d=>d!==t.dataset.d)}
   else if(a==='sibr'){S.ibr=t.value;renderSettings()}
   else if(a==='itfk'){itemToggle(t)}
   else if(a==='itfs'){S.itf.stock=t.checked;renderSettings()}
@@ -1008,6 +1022,7 @@ V.addEventListener('focusout',e=>{const t=e.target;if(['amt','rec'].includes(t.d
 V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.tagName==='INPUT'||t.tagName==='SELECT')return;const a=t.dataset.act;
   if(orderAction(a,t))return;
   if(itemAction(a,t))return;
+  if(supAction(a,t))return;
   if(recAction(a,t))return;
   if(stockAction(a,t))return;
   if(a==='addcr')addCredit();
@@ -1099,7 +1114,7 @@ async function startSession(user){
   const settle=()=>{clearTimeout(timer);if($('#banner').textContent.startsWith('Data cannot'))banner('')};
   const fail=e=>{settle();banner(e?.code==='permission-denied'?'Access was refused by the database. Ask the operations manager to check your account.':'Lost connection to the database. Reload the page.')};
   const rerender=()=>{if(!dirty)render()};
-  unsubs.push(S.db.doc('config/main').onSnapshot(s=>{settle();if(s.exists){const d=s.data();CFG={...clone(DEF),...clone(d)};for(const b of Object.keys(DEF.branches))CFG.branches[b]??=clone(DEF.branches[b]);CFG.suppliers=Array.isArray(CFG.suppliers)?CFG.suppliers:[]}if(S.tab!=='settings')SD=null;rerender()},fail));
+  unsubs.push(S.db.doc('config/main').onSnapshot(s=>{settle();if(s.exists){const d=s.data();CFG={...clone(DEF),...clone(d)};for(const b of Object.keys(DEF.branches))CFG.branches[b]??=clone(DEF.branches[b]);CFG.suppliers=Array.isArray(CFG.suppliers)?CFG.suppliers:[]}if(S.tab!=='settings'||!dirty)SD=null;rerender()},fail));
   const scoped=c=>S.admin?S.db.collection(c):S.db.collection(c).where('branch','==',S.me.branch);
   subOrders=d=>{if(S.odate===d)return;S.odate=d;ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.orders={};S.oitems={};S.opays={};
     for(const[c,k]of[['orders','orders'],['orderItems','oitems'],['orderPays','opays']]){let q=S.db.collection(c).where('date','==',d);if(!S.admin)q=q.where('branch','==',S.me.branch);
