@@ -102,12 +102,12 @@ const today=ymd(new Date());
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const DEF={branches:{A:{name:'Nabisere E-Club',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Nabisere Kalisizo',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],menu:{},stock:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
 let CFG=clone(DEF);
-const S={sales:{},reqs:{},exps:{},deps:{},stock:{},orders:{},oitems:{},opays:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
+const S={sales:{},reqs:{},exps:{},deps:{},stock:{},orders:{},oitems:{},opays:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),wto:addDays(monday(today),6),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
 let branch=ls.get('br','A'),D=null,R=null,SD=null,dirty=false;
 const lim=(b,d)=>{const L=CFG.limits||{},k=b+'|'+d;if(!(k in L))return 60;const v=L[k];return v==null||v===''?null:num(v)};
 const cats=(b,d)=>(CFG.cats?.[b+'|'+d]||[]).filter(c=>c&&c.name);
 const pctTxt=l=>l==null?'No limit':fmt(l)+'%';
-function check(b,d,items,w){const sv=weekSales(b,basisWeek(w))[d]||0,l=lim(b,d),amt=i=>num(i.qty)*num(i.price),total=(items||[]).reduce((a,i)=>a+amt(i),0);
+function check(b,d,items,w,to){to=to||(S.reqs[reqId(b,w,d)]?reqTo(S.reqs[reqId(b,w,d)]):addDays(w,6));const sv=periodSales(b,...basisRange(w,to))[d]||0,l=lim(b,d),amt=i=>num(i.qty)*num(i.price),total=(items||[]).reduce((a,i)=>a+amt(i),0);
   const cin=Object.values(S.reqs).filter(r=>r.carry&&r.branch===b&&r.dept===d&&r.carry.toWeek===w),extra=cin.reduce((a,r)=>a+num(r.carry.amount),0);
   const cap=l==null?null:sv*l/100+extra;
   const cs=cats(b,d).map(c=>{const used=(items||[]).filter(i=>i.cat===c.name).reduce((a,i)=>a+amt(i),0),cc=sv*num(c.pct)/100+cin.filter(r=>r.carry.cat===c.name).reduce((a,r)=>a+num(r.carry.amount),0);return{name:c.name,pct:num(c.pct),used,cap:cc,over:used>cc&&used>0}});
@@ -128,6 +128,10 @@ function totals(s){
 function weekSales(b,w){const o={};for(const s of Object.values(S.sales)){if(s.branch!==b||s.week!==w)continue;for(const[k,v]of Object.entries(totals(s).byDept))o[k]=(o[k]||0)+v}return o}
 const reqTotal=r=>(r?.items||[]).reduce((a,i)=>a+num(i.qty)*num(i.price),0);
 const basisWeek=w=>CFG.basis==='prev'?addDays(w,-7):w;
+function periodSales(b,from,to){const o={};for(const s of Object.values(S.sales)){if(s.branch!==b||s.date<from||s.date>to)continue;for(const[k,v]of Object.entries(totals(s).byDept))o[k]=(o[k]||0)+v}return o}
+const pdays=(f,t)=>Math.round((pd(t)-pd(f))/864e5)+1;
+function basisRange(f,t){if(CFG.basis!=='prev')return[f,t];const n=pdays(f,t);return[addDays(f,-n),addDays(f,-1)]}
+const reqFrom=r=>r.from||r.week,reqTo=r=>r.to||addDays(r.from||r.week,6);
 const allowedB=()=>S.admin?Object.keys(CFG.branches):[S.me?.branch].filter(b=>CFG.branches[b]);
 const accts=()=>Array.isArray(CFG.accounts)&&CFG.accounts.length?CFG.accounts:DEF.accounts;
 const acctName=id=>accts().find(a=>a.id===id)?.name||('Account '+id);
@@ -201,10 +205,10 @@ function supOpts(dept,sel){const list=(CFG.suppliers||[]).filter(s=>supServes(s,
 function renderReqs(){
   const c=CFG.branches[branch];if(!c.depts.includes(S.rdept))S.rdept=c.depts[0];
   const id=reqId(branch,S.week,S.rdept),saved=S.reqs[id];
-  if(!R||R._id!==id){R=draftReq(id);dirty=false}
-  const bw=basisWeek(S.week),locked=!S.admin&&saved?.status==='Approved';
-  let h=`<div class="bar">${branchSel()}<label>Week starting (Monday)<input type="date" data-act="week" value="${S.week}"></label><label>Department<select data-act="rdept">${c.depts.map(d=>`<option${d===S.rdept?' selected':''}>${esc(d)}</option>`).join('')}</select></label><span class="pill ${saved?.status==='Approved'?'on':saved?.status==='Rejected'?'warn':''}">${esc(stName(saved?.status))}</span><span class="pill warn" id="dirty" hidden>Unsaved changes</span></div>`;
-  h+=`<div class="kpis"><div class="panel kpi"><span>${esc(S.rdept)} sales, ${CFG.basis==='prev'?'previous week':'this week'} (${nice(bw)}–${nice(addDays(bw,6))})</span><b>${fmt(weekSales(branch,bw)[S.rdept]||0)}</b><small id="rdays"></small></div>
+  if(!R||R._id!==id){R=draftReq(id);dirty=false;if(S.reqs[id])S.wto=reqTo(S.reqs[id])}
+  const[bf,bt]=basisRange(S.week,S.wto),locked=!S.admin&&saved?.status==='Approved';
+  let h=`<div class="bar">${branchSel()}<label>From<input type="date" data-act="week" value="${S.week}"></label><label>To<input type="date" data-act="wto" value="${S.wto}"></label><label>Department<select data-act="rdept">${c.depts.map(d=>`<option${d===S.rdept?' selected':''}>${esc(d)}</option>`).join('')}</select></label><span class="pill ${saved?.status==='Approved'?'on':saved?.status==='Rejected'?'warn':''}">${esc(stName(saved?.status))}</span><span class="pill warn" id="dirty" hidden>Unsaved changes</span></div>`;
+  h+=`<div class="kpis"><div class="panel kpi"><span>${esc(S.rdept)} sales, ${CFG.basis==='prev'?'previous period':'same period'} (${nice(bf)}–${nice(bt)})</span><b>${fmt(periodSales(branch,bf,bt)[S.rdept]||0)}</b><small id="rdays"></small></div>
   <div class="panel kpi"><span>${lim(branch,S.rdept)==null?'No limit set for this department':`Guideline: ${fmt(lim(branch,S.rdept))}% of sales`}</span><b id="rcap"></b><small>${lim(branch,S.rdept)==null?'Requisitions are recorded without a cap':'Can be exceeded with a note; the operations manager decides'}</small><small id="rextra" style="display:block"></small></div>
   <div class="panel kpi"><span>This requisition</span><b id="rtot"></b><small id="rpct"></small><div class="meter" id="rmeter"><i></i></div></div></div>`;
   const cs=cats(branch,S.rdept);
@@ -218,17 +222,17 @@ function renderReqs(){
   <div class="actions"><button data-act="savereq" data-st="Draft"${locked?' disabled':noWrite()}>Save draft</button><button class="pri" data-act="savereq" data-st="Submitted"${locked?' disabled':noWrite()}>Submit for approval</button>${S.admin?`<button data-act="setst" data-st="Approved"${saved?'':' disabled'}>Approve</button><button data-act="setst" data-st="Rejected"${saved?'':' disabled'}>Reject</button>`:''}</div>
   ${carryPanel(saved)}${payPanel(saved)}
   <div class="actions"><button class="sm" data-act="pdfreq">Print this requisition (PDF)</button><button class="sm" data-act="pdfreqall">Print all ${esc(bname(branch))} requisitions this week</button></div>`;
-  h+=`<h2>Week of ${nice(S.week)} — all departments</h2><div class="scroll"><table class="stack"><thead><tr><th>Branch</th><th>Department</th><th class="n">Sales basis</th><th class="n">Limit</th><th class="n">Requisition</th><th class="n">% of sales</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>`;
-  for(const b of allowedB()){CFG.branches[b].depts.forEach((d,di)=>{const r=S.reqs[reqId(b,S.week,d)],k=check(b,d,r?.items,S.week),t=k.total,sv=k.sv,p=sv?t/sv*100:null,over=k.over;h+=`<tr class="click" data-act="openreq" data-b="${esc(b)}" data-di="${di}"><td>${esc(bname(b))}</td><td>${esc(d)}</td><td class="n">${fmt(sv)}</td><td class="n">${pctTxt(k.l)}</td><td class="n">${r?fmt(t):'—'}</td><td class="n${over?' neg':''}">${p==null?(t?'no sales':'—'):p.toFixed(1)+'%'}</td><td class="n${k.balance!=null&&k.balance<0?' neg':''}">${r&&k.balance!=null?sgn(k.balance):'—'}${r?.carry?`<br><small class="meta">${fmt(r.carry.amount)} carried</small>`:''}</td><td>${r?`<span class="pill ${over?'warn':r.status==='Approved'?'on':''}">${esc(stName(r.status))}${r.payment?' · paid':''}${over?' · over limit':''}</span>`:'<span class="meta">Not submitted</span>'}</td></tr>`})}
+  h+=`<h2>Requisitions starting ${nice(S.week)} — all departments</h2><div class="scroll"><table class="stack"><thead><tr><th>Branch</th><th>Department</th><th class="n">Sales basis</th><th class="n">Limit</th><th class="n">Requisition</th><th class="n">% of sales</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>`;
+  for(const b of allowedB()){CFG.branches[b].depts.forEach((d,di)=>{const r=S.reqs[reqId(b,S.week,d)],k=check(b,d,r?.items,S.week,r?reqTo(r):S.wto),t=k.total,sv=k.sv,p=sv?t/sv*100:null,over=k.over;h+=`<tr class="click" data-act="openreq" data-b="${esc(b)}" data-di="${di}"><td>${esc(bname(b))}</td><td>${esc(d)}</td><td class="n">${fmt(sv)}</td><td class="n">${pctTxt(k.l)}</td><td class="n">${r?fmt(t):'—'}</td><td class="n${over?' neg':''}">${p==null?(t?'no sales':'—'):p.toFixed(1)+'%'}</td><td class="n${k.balance!=null&&k.balance<0?' neg':''}">${r&&k.balance!=null?sgn(k.balance):'—'}${r?.carry?`<br><small class="meta">${fmt(r.carry.amount)} carried</small>`:''}</td><td>${r?`<span class="pill ${over?'warn':r.status==='Approved'?'on':''}">${esc(stName(r.status))}${r.payment?' · paid':''}${over?' · over limit':''}</span>`:'<span class="meta">Not submitted</span>'}</td></tr>`})}
   h+=`</tbody></table></div>`;
   $('#view').innerHTML=h;recalcReq();
 }
 function recalcReq(){
-  const bw=basisWeek(S.week),k=check(branch,S.rdept,R.items,S.week),sv=k.sv,cap=k.cap,t=k.total;
-  const days=new Set(Object.values(S.sales).filter(s=>s.branch===branch&&s.week===bw).map(s=>s.date)).size;
-  $('#rdays').textContent=`${days} of 7 days recorded`;
+  const[bf,bt]=basisRange(S.week,S.wto),k=check(branch,S.rdept,R.items,S.week,S.wto),sv=k.sv,cap=k.cap,t=k.total;
+  const days=new Set(Object.values(S.sales).filter(s=>s.branch===branch&&s.date>=bf&&s.date<=bt).map(s=>s.date)).size;
+  $('#rdays').textContent=`${days} of ${pdays(bf,bt)} days recorded`;
   R.items.forEach((it,ii)=>{$('#ia'+ii).textContent=fmt(num(it.qty)*num(it.price))});
-  $('#rcap').textContent=cap==null?'—':fmt(cap);{const xe=$('#rextra');if(xe)xe.textContent=k.extra?`Includes ${fmt(k.extra)} carried forward from earlier weeks`:''}$('#rtot').textContent=fmt(t);
+  $('#rcap').textContent=cap==null?'—':fmt(cap);{const xe=$('#rextra');if(xe)xe.textContent=k.extra?`Includes ${fmt(k.extra)} carried forward from earlier requisitions`:''}$('#rtot').textContent=fmt(t);
   const over=k.overAll,m=$('#rmeter');m.classList.toggle('over',over);m.firstElementChild.style.width=(cap==null?0:cap?Math.min(100,t/cap*100):t?100:0)+'%';
   const fill=(el,used,c,ov)=>{el.classList.toggle('over',ov);el.firstElementChild.style.width=(c?Math.min(100,used/c*100):used?100:0)+'%'};
   k.cs.forEach((c,ci)=>{$('#cu'+ci).textContent=fmt(c.used);const e=$('#cs'+ci);e.textContent=`of ${fmt(c.cap)} · ${c.over?fmt(c.used-c.cap)+' over':fmt(c.cap-c.used)+' available'}`;e.className=c.over?'neg':'';fill($('#cm'+ci),c.used,c.cap,c.over)});
@@ -237,7 +241,8 @@ function recalcReq(){
 }
 async function saveReq(st){
   const items=R.items.filter(i=>i.item||num(i.qty)).map(i=>({item:String(i.item||'').trim(),cat:i.cat||'',sup:i.sup||'',qty:num(i.qty),unit:i.unit||'',price:num(i.price)}));
-  const k=check(branch,S.rdept,items,S.week);
+  if(S.wto<S.week)return toast('The end date is before the start date');
+  const k=check(branch,S.rdept,items,S.week,S.wto);
   if(st==='Submitted'){
     if(!items.length)return toast('Add at least one item');
     if(k.cs.length&&items.some(i=>!i.cat))return toast('Choose a category for every item');
@@ -245,21 +250,21 @@ async function saveReq(st){
     if(k.over&&!String(R.note||'').trim())return toast('This is over a limit — add a note explaining why, then submit');
     if(S.reqs[R._id]?.status==='Approved'&&!S.admin)return toast('Already approved');
   }
-  await write(()=>S.db.doc('reqs/'+R._id).set({branch,week:S.week,dept:S.rdept,items,note:R.note,status:st,total:k.total,sales:k.sv,limitPct:k.l,overLimit:k.over,balance:k.balance,carry:S.reqs[R._id]?.carry??null,payment:S.reqs[R._id]?.payment??null,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),st==='Draft'?'Draft saved':k.over?'Submitted — flagged as over the guideline':'Requisition submitted');dirty=false;render();
+  await write(()=>S.db.doc('reqs/'+R._id).set({branch,week:S.week,from:S.week,to:S.wto,dept:S.rdept,items,note:R.note,status:st,total:k.total,sales:k.sv,limitPct:k.l,overLimit:k.over,balance:k.balance,carry:S.reqs[R._id]?.carry??null,payment:S.reqs[R._id]?.payment??null,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),st==='Draft'?'Draft saved':k.over?'Submitted — flagged as over the guideline':'Requisition submitted');dirty=false;render();
 }
 
 function carryPanel(saved){
   if(!saved||saved.status!=='Approved')return'';const k=check(branch,S.rdept,saved.items,S.week);
-  if(saved.carry)return`<div class="panel" style="margin-top:18px"><b>${fmt(saved.carry.amount)} carried forward</b> to the week of ${nice(saved.carry.toWeek)}${saved.carry.cat?' · '+esc(saved.carry.cat):''}. It raises that week's ${esc(S.rdept)} limit.${S.admin?` <button class="sm" data-act="uncarry">Undo</button>`:''}</div>`;
+  if(saved.carry)return`<div class="panel" style="margin-top:18px"><b>${fmt(saved.carry.amount)} carried forward</b> to the requisition starting ${nice(saved.carry.toWeek)}${saved.carry.cat?' · '+esc(saved.carry.cat):''}. It raises that requisition's ${esc(S.rdept)} limit.${S.admin?` <button class="sm" data-act="uncarry">Undo</button>`:''}</div>`;
   if(k.balance==null||k.balance<=0)return'';
-  if(!S.admin)return`<div class="panel" style="margin-top:18px">Unused balance this week: <b>${fmt(k.balance)}</b>. The operations manager can carry it forward to raise a later week's limit.</div>`;
+  if(!S.admin)return`<div class="panel" style="margin-top:18px">Unused balance for this period: <b>${fmt(k.balance)}</b>. The operations manager can carry it forward to raise a later requisition's limit.</div>`;
   const cs=k.cs;
-  return`<div class="panel" style="margin-top:18px"><b>Unused balance: ${fmt(k.balance)}</b><p class="meta" style="margin:4px 0 12px">Carry some or all of it forward to raise the ${esc(S.rdept)} limit in a later week, for example for a recurring or bulk order.</p>
-  <div class="bar" style="margin:0"><label>Amount<input id="camt" inputmode="numeric" value="${fmt(k.balance)}" style="width:130px;text-align:right"></label><label>To week starting<input type="date" id="cwk" value="${addDays(S.week,7)}"></label>${cs.length?`<label>Add to<select id="ccat"><option value="">Whole department</option>${cs.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label>`:''}<button class="pri" data-act="carry">Carry forward</button></div></div>`;
+  return`<div class="panel" style="margin-top:18px"><b>Unused balance: ${fmt(k.balance)}</b><p class="meta" style="margin:4px 0 12px">Carry some or all of it forward to raise the ${esc(S.rdept)} limit of a later requisition (choose its start date), for example for a recurring or bulk order.</p>
+  <div class="bar" style="margin:0"><label>Amount<input id="camt" inputmode="numeric" value="${fmt(k.balance)}" style="width:130px;text-align:right"></label><label>To the requisition starting<input type="date" id="cwk" value="${addDays(S.wto,1)}"></label>${cs.length?`<label>Add to<select id="ccat"><option value="">Whole department</option>${cs.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label>`:''}<button class="pri" data-act="carry">Carry forward</button></div></div>`;
 }
 async function doCarry(){const saved=S.reqs[R._id];if(!saved)return;const k=check(branch,S.rdept,saved.items,S.week);const amt=num($('#camt').value);
   if(!(amt>0))return toast('Enter an amount');if(amt>k.balance+0.5)return toast('That is more than the unused balance');
-  const wk=monday($('#cwk').value||addDays(S.week,7));if(wk<=S.week)return toast('Choose a later week');
+  const wk=$('#cwk').value||addDays(S.wto,1);if(wk<=S.week)return toast('Choose a later start date');
   await write(()=>S.db.doc('reqs/'+R._id).update({carry:{amount:amt,toWeek:wk,cat:$('#ccat')?.value||'',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}}),'Balance carried forward');}
 
 const reqPayCfg=b=>({main:CFG.reqPay?.[b]?.main||(b==='B'?'B':'A'),topup:CFG.reqPay?.[b]?.topup||'D'});
@@ -548,7 +553,7 @@ function toUnits(it,q,u){return num(q)*(u==='pack'&&num(it?.pack)>1?num(it.pack)
 const unitSel=(o,li,it,u)=>`<select data-act="stf" data-o="${o}" data-li="${li}" data-f="u">${num(it?.pack)>1?`<option value="pack"${u==='pack'?' selected':''}>${esc(it.packUnit||'packs')} (×${fmt(it.pack)})</option>`:''}<option value="unit"${u!=='pack'?' selected':''}>${esc(it?.unit||'units')}</option></select>`;
 const itemSel=(o,li,sel,store)=>`<select data-act="stf" data-o="${o}" data-li="${li}" data-f="item"><option value="">Choose item</option>${itemsFor(store||'main').map(x=>`<option value="${esc(x.id)}"${x.id===sel?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
 function matchItem(name){const n=String(name||'').toLowerCase();return stockItems().find(x=>n.includes(x.name.toLowerCase())||x.name.toLowerCase().includes(n))?.id||''}
-function recentReqs(b){const from=addDays(monday(today),-28);return Object.entries(S.reqs).map(([id,r])=>({id,...r})).filter(r=>r.branch===b&&r.status==='Approved'&&r.week>=from).sort((a,b)=>a.week<b.week?1:-1)}
+function recentReqs(b){const from=addDays(today,-35);return Object.entries(S.reqs).map(([id,r])=>({id,...r})).filter(r=>r.branch===b&&r.status==='Approved'&&reqFrom(r)>=from).sort((a,b)=>reqFrom(a)<reqFrom(b)?1:-1)}
 function delivered(reqId,idx){let q=0;for(const m of Object.values(S.stock))if(m.type==='receive'&&m.reqId===reqId)for(const l of m.lines||[])if(l.reqLine===idx){const it=sItem(l.item);q+=num(l.qty)/(num(it?.pack)>1?num(it.pack):1)}return Math.round(q*100)/100}
 function renderStores(){
   if(!allowedB().includes(branch))branch=allowedB()[0];
@@ -563,7 +568,7 @@ function renderStores(){
   else if(v==='recv'){const reqs=recentReqs(b);ST.recv??={date:today,sup:'',req:'',ref:'',lines:[{item:'',q:'',u:'pack'}]};const R_=ST.recv;
     h+=`<h2>Receive from supplier into the branch store</h2><div class="panel" style="display:grid;gap:12px"><div class="two" style="gap:10px">
     <label>Date<input type="date" data-act="stf" data-o="recv" data-f="date" value="${esc(R_.date)}" max="${today}"></label>
-    <label>Against requisition (optional)<select data-act="stf" data-o="recv" data-f="req"><option value="">Not from a requisition</option>${reqs.map(r=>`<option value="${esc(r.id)}"${r.id===R_.req?' selected':''}>${esc(r.dept)} · week of ${nice(r.week)}</option>`).join('')}</select></label>
+    <label>Against requisition (optional)<select data-act="stf" data-o="recv" data-f="req"><option value="">Not from a requisition</option>${reqs.map(r=>`<option value="${esc(r.id)}"${r.id===R_.req?' selected':''}>${esc(r.dept)} · ${nice(reqFrom(r))}–${nice(reqTo(r))}</option>`).join('')}</select></label>
     <label>Supplier<select data-act="stf" data-o="recv" data-f="sup"><option value="">Choose supplier</option>${(CFG.suppliers||[]).filter(s=>supInBranch(s,b)||s.id===R_.sup).map(s=>`<option value="${esc(s.id)}"${s.id===R_.sup?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
     <label>Delivery note / invoice no.<input data-act="stf" data-o="recv" data-f="ref" value="${esc(R_.ref)}"></label></div>
     <div class="scroll"><table class="stack"><thead><tr>${R_.req?'<th>Ordered</th>':''}<th>Stock item</th><th class="n">Quantity delivered</th><th>Unit</th><th></th></tr></thead><tbody>${R_.lines.map((l,li)=>{const it=sItem(l.item);return`<tr>${R_.req?`<td class="meta">${esc(l.ordered||'')}</td>`:''}<td>${itemSel('recv',li,l.item,'main')}</td><td class="n"><input inputmode="decimal" data-act="stf" data-o="recv" data-li="${li}" data-f="q" value="${esc(l.q)}" style="width:100px;text-align:right"></td><td>${unitSel('recv',li,it,l.u)}</td><td><button class="sm" data-act="stdelline" data-o="recv" data-li="${li}">Remove</button></td></tr>`}).join('')}</tbody></table></div>
@@ -585,7 +590,7 @@ function renderStores(){
     const tn={receive:'Delivery in',issue:'Issue',sale:'Sales (orders)',count:'Stock-take'};
     h+=`<h2>Movements, last 31 days</h2>`+(ms.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Store</th><th>Items</th><th>By</th><th></th></tr></thead><tbody>${ms.map(m=>`<tr><td>${nice(m.date)}</td><td>${tn[m.type]||esc(m.type)}${m.type==='receive'&&m.supplier?`<br><small class="meta">${esc((CFG.suppliers||[]).find(s=>s.id===m.supplier)?.name||'')}${m.ref?' · '+esc(m.ref):''}</small>`:''}</td><td>${m.type==='receive'?'Branch store':m.type==='issue'?'Branch store → '+esc(m.to):m.type==='count'?esc(storeName(m.store)):'Department stores'}</td><td class="meta">${(m.lines||[]).filter(l=>m.type!=='count'||num(l.diff)).map(l=>{const it=sItem(l.item);return esc((it?.name||'?')+' '+(m.type==='count'?((num(l.diff)>0?'+':'')+fmt(l.diff)):fmtQ(it,l.qty)))}).join(', ')||'No differences'}</td><td class="meta">${esc(m.byName||'')}</td><td>${S.admin?`<button class="sm" data-act="stdel" data-id="${esc(m.id)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No movements yet.</p>`)}
   else if(v==='match'){const reqs=recentReqs(b);
-    h+=`<h2>Deliveries vs approved requisitions (last 4 weeks)</h2>`+(reqs.length?reqs.map(r=>`<h3 style="margin:18px 0 6px;font:600 17px 'Inter Tight',sans-serif">${esc(r.dept)} · week of ${nice(r.week)}</h3><div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Supplier</th><th class="n">Ordered</th><th class="n">Delivered</th><th class="n">Still to come</th></tr></thead><tbody>${(r.items||[]).map((it,idx)=>{const d=delivered(r.id,idx),left=num(it.qty)-d;return`<tr><td>${esc(it.item)}</td><td>${esc((CFG.suppliers||[]).find(s=>s.id===it.sup)?.name||'')}</td><td class="n">${fmt(it.qty)} ${esc(it.unit||'')}</td><td class="n">${d} ${esc(it.unit||'')}</td><td class="n${left>0.001?' neg':''}">${left>0.001?fmt(left):'—'}</td></tr>`}).join('')}</tbody></table></div>`).join(''):`<p class="empty">No approved requisitions in the last 4 weeks.</p>`)}
+    h+=`<h2>Deliveries vs approved requisitions (last 5 weeks)</h2>`+(reqs.length?reqs.map(r=>`<h3 style="margin:18px 0 6px;font:600 17px 'Inter Tight',sans-serif">${esc(r.dept)} · ${nice(reqFrom(r))}–${nice(reqTo(r))}</h3><div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Supplier</th><th class="n">Ordered</th><th class="n">Delivered</th><th class="n">Still to come</th></tr></thead><tbody>${(r.items||[]).map((it,idx)=>{const d=delivered(r.id,idx),left=num(it.qty)-d;return`<tr><td>${esc(it.item)}</td><td>${esc((CFG.suppliers||[]).find(s=>s.id===it.sup)?.name||'')}</td><td class="n">${fmt(it.qty)} ${esc(it.unit||'')}</td><td class="n">${d} ${esc(it.unit||'')}</td><td class="n${left>0.001?' neg':''}">${left>0.001?fmt(left):'—'}</td></tr>`}).join('')}</tbody></table></div>`).join(''):`<p class="empty">No approved requisitions in the last 4 weeks.</p>`)}
   $('#view').innerHTML=h;
 }
 function stField(t){const o=t.dataset.o,f=t.dataset.f,li=t.dataset.li;const obj=ST[o];if(!obj)return false;
@@ -627,14 +632,14 @@ function stockAction(a,t){
 /* ---------- Supplier orders ---------- */
 function orderGroups(){
   const bs=S.ob==='all'?allowedB():[S.ob].filter(b=>allowedB().includes(b)),g={};
-  for(const r of Object.values(S.reqs)){if(r.week!==S.week||!bs.includes(r.branch)||r.status==='Rejected'||r.status==='Draft')continue;
+  for(const r of Object.values(S.reqs)){if(reqFrom(r)<S.week||reqFrom(r)>S.wto||!bs.includes(r.branch)||r.status==='Rejected'||r.status==='Draft')continue;
     for(const it of r.items||[]){const k=it.sup||'_none';g[k]??={};const ik=String(it.item||'').trim().toLowerCase()+'|'+String(it.unit||'').toLowerCase();const e=g[k][ik]??={item:it.item,unit:it.unit,qty:0,amt:0,parts:[]};e.qty+=num(it.qty);e.amt+=num(it.qty)*num(it.price);e.parts.push(`${bname(r.branch)} ${r.dept}: ${num(it.qty)}`)}}
   return g;
 }
 function renderOrders(){
   const g=orderGroups(),sups=Object.keys(g);
-  let h=`<div class="bar"><label>Week starting (Monday)<input type="date" data-act="week" value="${S.week}"></label>${branchSel('ob',S.ob,true)}<button class="sm" data-act="pdforders"${sups.length?'':' disabled'}>Print all orders (PDF)</button><span class="meta">Submitted and approved requisitions, combined per supplier. Same item for several departments is added together.</span></div>`;
-  if(!sups.length)h+=`<p class="empty">No submitted requisitions for the week of ${nice(S.week)} yet.</p>`;
+  let h=`<div class="bar"><label>Requisitions starting from<input type="date" data-act="week" value="${S.week}"></label><label>to<input type="date" data-act="wto" value="${S.wto}"></label>${branchSel('ob',S.ob,true)}<button class="sm" data-act="pdforders"${sups.length?'':' disabled'}>Print all orders (PDF)</button><span class="meta">Submitted and approved requisitions, combined per supplier. Same item for several departments is added together.</span></div>`;
+  if(!sups.length)h+=`<p class="empty">No submitted requisitions starting between ${nice(S.week)} and ${nice(S.wto)} yet.</p>`;
   for(const k of sups){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=Object.values(g[k]);const t=rows.reduce((a,r)=>a+r.amt,0);
     h+=`<div class="panel sup"><div class="bar" style="margin-bottom:10px;justify-content:space-between"><div><h3>${esc(s?.name||'No supplier chosen')}</h3><span class="meta">${esc([s?.phone,s?.contact].filter(Boolean).join(' · '))}</span>${supPay(s)?`<br><span class="meta"><b>Pay:</b> ${esc(supPay(s))}</span>`:''}</div><span style="display:flex;gap:8px"><button class="sm" data-act="pdforder" data-k="${esc(k)}">Print (PDF)</button><button class="sm" data-act="copyorder" data-k="${esc(k)}">Copy order</button></span></div>
     <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">Total qty</th><th>Unit</th><th>For</th><th class="n">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.item)}</td><td class="n b">${fmt(r.qty)}</td><td>${esc(r.unit)}</td><td class="meta">${esc(r.parts.join(' · '))}</td><td class="n">${fmt(r.amt)}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="4">Order total</th><td class="n">${fmt(t)}</td></tr></tfoot></table></div></div>`}
@@ -669,7 +674,7 @@ function renderReports(){
     for(const[d,o]of Object.entries(s.amounts||{}))for(const[k,v]of Object.entries(o||{})){p.cell[d+'|'+k]=(p.cell[d+'|'+k]||0)+num(v)}
     for(const x of s.credits||[])p.cell[x.dept+'|Credit']=(p.cell[x.dept+'|Credit']||0)+num(x.amt);
     for(const[k,v]of Object.entries(t.byM))p.byM[k]=(p.byM[k]||0)+v;for(const[k,v]of Object.entries(t.byDept))p.byDept[k]=(p.byDept[k]||0)+v}
-  const monthReqs=Object.values(S.reqs).filter(r=>bs.includes(r.branch)&&addDays(r.week,3).slice(0,7)===m&&r.status!=='Draft'&&r.status!=='Rejected');
+  const monthReqs=Object.values(S.reqs).filter(r=>bs.includes(r.branch)&&reqFrom(r).slice(0,7)===m&&r.status!=='Draft'&&r.status!=='Rejected');
   const rt=monthReqs.reduce((a,r)=>a+reqTotal(r),0);
   const mex=Object.values(S.exps).filter(e=>e.month===m&&(bs.includes(e.branch)||(e.branch==='both'&&S.rb==='all'&&allowedB().length>1))&&e.status==='Approved'),ext=mex.reduce((a,e)=>a+num(e.amount),0),byT={};for(const e of mex)byT[e.type||'Other']=(byT[e.type||'Other']||0)+num(e.amount);
   let h=modeBar+`<div class="bar"><label>Month<input type="month" data-act="month" value="${m}"></label>${branchSel('rb',S.rb,true)}<button class="sm" data-act="pdfsales">Print sales report (PDF)</button></div>
@@ -687,8 +692,8 @@ function renderReports(){
       h+=`<h3 style="margin:18px 0 6px;font:600 17px 'Inter Tight',sans-serif">${esc(bname(b))} — gross profit on customer orders</h3><div class="scroll"><table><thead><tr><th>Department</th><th class="n">Order sales</th><th class="n">Cost of sales</th><th class="n">Gross profit</th><th class="n">Margin</th></tr></thead><tbody>${c.depts.filter(d=>so[d]).map(d=>`<tr><th>${esc(d)}</th><td class="n">${fmt(so[d])}</td><td class="n">${fmt(cg[d]||0)}</td><td class="n b">${fmt(so[d]-(cg[d]||0))}</td><td class="n">${((so[d]-(cg[d]||0))/so[d]*100).toFixed(0)}%</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td class="n">${fmt(tS)}</td><td class="n">${fmt(tC)}</td><td class="n">${fmt(tS-tC)}</td><td class="n">${tS?((tS-tC)/tS*100).toFixed(0)+'%':'—'}</td></tr></tfoot></table></div><p class="meta">From paid customer orders on saved days, using the cost prices on the Items list. Items without a cost price count as zero cost.</p>`}}
     }
   h+=`<h2>Requisitions against limits</h2>`;
-  if(!monthReqs.length)h+=`<p class="empty">No submitted requisitions for weeks falling mainly in this month.</p>`;
-  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Week of</th><th>Branch</th><th>Department</th><th class="n">Sales basis</th><th class="n">Requisition</th><th class="n">% used</th><th class="n">Limit</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>${monthReqs.sort((a,b)=>a.week<b.week?-1:1).map(r=>{const k=check(r.branch,r.dept,r.items,r.week),sv=k.sv,t=k.total,over=k.over,oc=k.cs.filter(c=>c.over).map(c=>c.name);return`<tr><td>${nice(r.week)}</td><td>${esc(bname(r.branch))}</td><td>${esc(r.dept)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(t)}</td><td class="n${over?' neg':''}">${sv?(t/sv*100).toFixed(1)+'%':'—'}</td><td class="n">${pctTxt(k.l)}</td><td class="n">${k.balance==null?'—':sgn(k.balance)}${r.carry?`<br><small class="meta">${fmt(r.carry.amount)} carried</small>`:''}</td><td><span class="pill ${over?'warn':''}">${esc(stName(r.status))}${over?' · over':''}</span>${oc.length?`<br><small class="meta">${esc(oc.join(', '))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
+  if(!monthReqs.length)h+=`<p class="empty">No submitted requisitions starting in this month.</p>`;
+  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Period</th><th>Branch</th><th>Department</th><th class="n">Sales basis</th><th class="n">Requisition</th><th class="n">% used</th><th class="n">Limit</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>${monthReqs.sort((a,b)=>reqFrom(a)<reqFrom(b)?-1:1).map(r=>{const k=check(r.branch,r.dept,r.items,reqFrom(r),reqTo(r)),sv=k.sv,t=k.total,over=k.over,oc=k.cs.filter(c=>c.over).map(c=>c.name);return`<tr><td>${nice(reqFrom(r))}–${nice(reqTo(r))}</td><td>${esc(bname(r.branch))}</td><td>${esc(r.dept)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(t)}</td><td class="n${over?' neg':''}">${sv?(t/sv*100).toFixed(1)+'%':'—'}</td><td class="n">${pctTxt(k.l)}</td><td class="n">${k.balance==null?'—':sgn(k.balance)}${r.carry?`<br><small class="meta">${fmt(r.carry.amount)} carried</small>`:''}</td><td><span class="pill ${over?'warn':''}">${esc(stName(r.status))}${over?' · over':''}</span>${oc.length?`<br><small class="meta">${esc(oc.join(', '))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
   h+=`<h2>Day by day</h2>`;
   if(!docs.length)h+=`<p class="empty">Nothing recorded yet for this month.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th class="n">Sales</th><th class="n">Credit</th><th class="n">Received</th><th class="n">Difference</th><th>Notes</th></tr></thead><tbody>${docs.map(s=>{const t=totals(s);return`<tr class="click" data-act="openday" data-b="${esc(s.branch)}" data-d="${esc(s.date)}"><td>${nice(s.date)}${s.status==='Final'?'':' <span class="pill">Draft</span>'}</td><td>${esc(bname(s.branch))}</td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.credit)}</td><td class="n">${t.received==null?'—':fmt(t.received)}</td>${vcell(t.variance)}<td class="meta">${esc(s.notes||'')}</td></tr>`}).join('')}</tbody></table></div>`;
@@ -757,7 +762,7 @@ function renderSettings(){
   let h=S.admin?'':`<p class="empty" style="margin-top:0">Only the owner or editors of this app can change settings. You can view them here.</p>`;
   h+=`<h2>Branches</h2><div class="two">${Object.entries(SD.branches).map(([k,b])=>`<div class="panel"><label>Name<input data-act="sb" data-k="${esc(k)}" data-f="name" value="${esc(b.name)}"${ro}></label><br><label>Departments (comma separated)<input data-act="sb" data-k="${esc(k)}" data-f="depts" value="${esc(b.depts.join(', '))}"${ro}></label><br><label>Payment methods, besides credit (comma separated)<input data-act="sb" data-k="${esc(k)}" data-f="methods" value="${esc(b.methods.join(', '))}"${ro}></label></div>`).join('')}</div>`;
   h+=`<h2>Requisition limits</h2><p class="meta">Guideline for each department's weekly requisition, as a percentage of its weekly sales. Leave a box empty for no limit. Going over is allowed with a note, and is flagged for the operations manager.</p>
-  <label style="max-width:420px;margin-bottom:12px">Compare requisitions with<select data-act="basis"${ro}><option value="same"${SD.basis!=='prev'?' selected':''}>Sales of the same week</option><option value="prev"${SD.basis==='prev'?' selected':''}>Sales of the previous week</option></select></label>
+  <label style="max-width:420px;margin-bottom:12px">Compare requisitions with<select data-act="basis"${ro}><option value="same"${SD.basis!=='prev'?' selected':''}>Sales in the same period</option><option value="prev"${SD.basis==='prev'?' selected':''}>Sales in the previous period of the same length</option></select></label>
   <div class="scroll"><table style="max-width:560px"><thead><tr><th>Branch</th><th>Department</th><th class="n">Limit %</th></tr></thead><tbody>${Object.entries(SD.branches).flatMap(([k,b])=>b.depts.map(d=>`<tr><td>${esc(b.name)}</td><td>${esc(d)}</td><td class="n"><input inputmode="decimal" data-act="sl" data-k="${esc(k)}" data-d="${esc(d)}" value="${esc(SD.limits&&(k+'|'+d) in SD.limits?(SD.limits[k+'|'+d]??''):60)}" placeholder="No limit" style="width:100px;text-align:right"${ro}></td></tr>`)).join('')}</tbody></table></div>`;
   const keys=Object.entries(SD.branches).flatMap(([k,b])=>b.depts.map(d=>[k+'|'+d,b.name+' · '+d]));
   h+=`<h2>Category limits within a department</h2><p class="meta">Split a department's limit into item categories, each a percentage of that department's weekly sales — for example Kitchen: portioned items 30%, ingredients and spices 5%, other items and delivery 5%.</p>`;
@@ -965,7 +970,8 @@ async function makePdf(build,filename,empty){
   const doc=new J({unit:'pt',format:'a4'}),P={doc,y:50,W:doc.internal.pageSize.getWidth(),used:false};
   build(P);
   const n=doc.getNumberOfPages(),stamp=new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text(`Branch sales desk  |  printed ${stamp}  |  page ${i} of ${n}`,40,doc.internal.pageSize.getHeight()-26)}
+  const rc=CFG.receipt||{},lg=rc.logo,PW=doc.internal.pageSize.getWidth();let lw=0,lh=0;if(lg){lh=40;lw=lh*(num(rc.logoW)||1)/(num(rc.logoH)||1);if(lw>130){lw=130;lh=lw*(num(rc.logoH)||1)/(num(rc.logoW)||1)}}
+  for(let i=1;i<=n;i++){doc.setPage(i);if(lg){try{doc.addImage(lg,'PNG',PW-40-lw,14,lw,lh)}catch{}}doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text(`${rc.name||'Branch sales desk'}  |  printed ${stamp}  |  page ${i} of ${n}`,40,doc.internal.pageSize.getHeight()-26)}
   await outputPdf(doc,filename);
 }
 async function outputPdf(doc,filename){
@@ -992,9 +998,9 @@ function pdfWeek(b,w){
   },`${bname(b)} weekly sales ${w}`,have.length?'':'No days recorded for this week yet');
 }
 function reqPages(P,b,w,d){
-  const r=S.reqs[reqId(b,w,d)];if(!r)return;const k=check(b,d,r.items,w),cs=k.cs.length,bw=basisWeek(w),sup=id=>(CFG.suppliers||[]).find(s=>s.id===id)?.name||'';
-  ptitle(P,`${bname(b)}: ${d} requisition`,`Week ${longd(w)} to ${longd(addDays(w,6))}   |   status: ${r.status}${k.over?' (over guideline)':''}   |   amounts in UGX`);
-  ptext(P,`${d} sales ${CFG.basis==='prev'?'previous week':'this week'} (${longd(bw)} to ${longd(addDays(bw,6))}): ${fmt(k.sv)}.   ${k.l==null?'No limit set.':`Guideline ${fmt(k.l)}% = ${fmt(k.cap)}.`}   Requested: ${fmt(k.total)}${k.sv?` (${(k.total/k.sv*100).toFixed(1)}% of sales)`:''}.`);
+  const r=S.reqs[reqId(b,w,d)];if(!r)return;const k=check(b,d,r.items,w,reqTo(r)),cs=k.cs.length,bb=basisRange(w,reqTo(r)),sup=id=>(CFG.suppliers||[]).find(s=>s.id===id)?.name||'';
+  ptitle(P,`${bname(b)}: ${d} requisition`,`Period ${longd(w)} to ${longd(reqTo(r))}   |   status: ${r.status}${k.over?' (over guideline)':''}   |   amounts in UGX`);
+  ptext(P,`${d} sales ${CFG.basis==='prev'?'previous period':'same period'} (${longd(bb[0])} to ${longd(bb[1])}): ${fmt(k.sv)}.   ${k.l==null?'No limit set.':`Guideline ${fmt(k.l)}% = ${fmt(k.cap)}.`}   Requested: ${fmt(k.total)}${k.sv?` (${(k.total/k.sv*100).toFixed(1)}% of sales)`:''}.`);
   ptable(P,['#','Item',...(cs?['Category']:[]),'Supplier','Qty','Unit','Unit price','Amount'],(r.items||[]).map((i,n)=>[n+1,i.item,...(cs?[i.cat||'']:[]),sup(i.sup),fmt(i.qty),i.unit||'',fmt(i.price),fmt(num(i.qty)*num(i.price))]),['','Total',...(cs?['']:[]),'','','','',fmt(k.total)],cs?[4,6,7]:[3,5,6]);
   if(cs){psub(P,'Category limits');ptable(P,['Category','Limit %','Limit amount','Requested','Balance'],k.cs.map(c=>[c.name,fmt(c.pct)+'%',fmt(c.cap),fmt(c.used),sgn(c.cap-c.used)+(c.over?'  OVER':'')]),null,1)}
   if(String(r.note||'').trim()){psub(P,'Note');P.y+=6;ptext(P,r.note)}
@@ -1006,7 +1012,7 @@ function pdfReqAll(b,w){const ds=CFG.branches[b].depts.filter(d=>S.reqs[reqId(b,
 function pdfOrders(only){
   const g=orderGroups(),ks=only?[only]:Object.keys(g);
   makePdf(P=>{for(const k of ks){const s=(CFG.suppliers||[]).find(x=>x.id===k),rows=Object.values(g[k]||{}),t=rows.reduce((a,r)=>a+r.amt,0);
-    ptitle(P,`Supplier order: ${s?.name||'No supplier chosen'}`,`${s?.phone?'Phone '+s.phone+'   |   ':''}Week ${longd(S.week)} to ${longd(addDays(S.week,6))}   |   ${S.ob==='all'?'Both branches':bname(S.ob)}   |   amounts in UGX`);
+    ptitle(P,`Supplier order: ${s?.name||'No supplier chosen'}`,`${s?.phone?'Phone '+s.phone+'   |   ':''}Requisitions starting ${longd(S.week)} to ${longd(S.wto)}   |   ${S.ob==='all'?'Both branches':bname(S.ob)}   |   amounts in UGX`);
     if(supPay(s))ptext(P,'Payment: '+supPay(s).replace(/—/g,'-'));
     ptable(P,['#','Item','Total qty','Unit','For (branch, department: qty)','Amount'],rows.map((r,n)=>[n+1,r.item,fmt(r.qty),r.unit||'',r.parts.join('\n'),fmt(r.amt)]),['','Order total','','','',fmt(t)],[2,5]);
     psign(P,['Ordered by','Delivered by (supplier)','Received and checked by'])}
@@ -1075,7 +1081,8 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='ncr'&&t.dataset.f==='dept'){S.ncr??={};S.ncr.dept=t.value}
   else if(a==='oi'&&['dept','item','choice'].includes(t.dataset.f)){OS[t.dataset.f]=t.value;if(t.dataset.f==='dept')OS.item='';if(t.dataset.f!=='choice'){OS.choice='';render()}}
   else if(a==='op'&&t.dataset.f==='pm'){OS.pm=t.value;render()}
-  else if(a==='week'){S.week=monday(t.value||today);R=null;render()}
+  else if(a==='week'){S.week=t.value||S.week;if(S.wto<S.week)S.wto=S.week;R=null;render()}
+  else if(a==='wto'){S.wto=t.value||S.wto;if(S.wto<S.week){S.week=S.wto;R=null}render()}
   else if(a==='rdept'){S.rdept=t.value;R=null;render()}
   else if(a==='ob'){S.ob=t.value;render()}else if(a==='rb'){S.rb=t.value;render()}
   else if(a==='month'){S.month=t.value||today.slice(0,7);render()}
