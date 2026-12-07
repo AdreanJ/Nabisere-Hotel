@@ -659,6 +659,8 @@ function copyOrder(k){const s=(CFG.suppliers||[]).find(x=>x.id===k);const rows=O
 
 /* ---------- Monthly reports ---------- */
 function renderReports(){
+  S.rmode??='month';const modeBar=`<div class="bar" style="gap:6px;margin-bottom:12px"><button class="sm${S.rmode==='month'?' pri':''}" data-act="rmode" data-v="month">By month</button><button class="sm${S.rmode==='range'?' pri':''}" data-act="rmode" data-v="range">Choose dates</button></div>`;
+  if(S.rmode==='range')return renderRange(modeBar);
   const m=S.month,bs=S.rb==='all'?allowedB():[S.rb].filter(b=>allowedB().includes(b));
   const docs=Object.values(S.sales).filter(s=>s.month===m&&bs.includes(s.branch)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.branch<b.branch?-1:1);
   const[y,mm]=m.split('-').map(Number),dim=new Date(y,mm,0).getDate();
@@ -670,7 +672,7 @@ function renderReports(){
   const monthReqs=Object.values(S.reqs).filter(r=>bs.includes(r.branch)&&addDays(r.week,3).slice(0,7)===m&&r.status!=='Draft'&&r.status!=='Rejected');
   const rt=monthReqs.reduce((a,r)=>a+reqTotal(r),0);
   const mex=Object.values(S.exps).filter(e=>e.month===m&&(bs.includes(e.branch)||(e.branch==='both'&&S.rb==='all'&&allowedB().length>1))&&e.status==='Approved'),ext=mex.reduce((a,e)=>a+num(e.amount),0),byT={};for(const e of mex)byT[e.type||'Other']=(byT[e.type||'Other']||0)+num(e.amount);
-  let h=`<div class="bar"><label>Month<input type="month" data-act="month" value="${m}"></label>${branchSel('rb',S.rb,true)}</div>
+  let h=modeBar+`<div class="bar"><label>Month<input type="month" data-act="month" value="${m}"></label>${branchSel('rb',S.rb,true)}<button class="sm" data-act="pdfsales">Print sales report (PDF)</button></div>
   <div class="kpis"><div class="panel kpi"><span>Total sales, ${esc(pd(m+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</span><b>${fmt(tot)}</b><small>${bs.map(b=>`${esc(bname(b))}: ${per[b]?.days||0}/${dim} days recorded`).join(' · ')}</small></div>
   <div class="panel kpi"><span>Credit sales</span><b>${fmt(cr)}</b><small>${tot?(cr/tot*100).toFixed(1):'0'}% of sales</small></div>
   <div class="panel kpi"><span>Net reconciliation difference</span><b class="${Math.round(vr)<0?'neg':''}">${vr>0?'+':''}${fmt(vr)}</b><small>Negative means money short</small></div>
@@ -691,6 +693,43 @@ function renderReports(){
   if(!docs.length)h+=`<p class="empty">Nothing recorded yet for this month.</p>`;
   else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th class="n">Sales</th><th class="n">Credit</th><th class="n">Received</th><th class="n">Difference</th><th>Notes</th></tr></thead><tbody>${docs.map(s=>{const t=totals(s);return`<tr class="click" data-act="openday" data-b="${esc(s.branch)}" data-d="${esc(s.date)}"><td>${nice(s.date)}${s.status==='Final'?'':' <span class="pill">Draft</span>'}</td><td>${esc(bname(s.branch))}</td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.credit)}</td><td class="n">${t.received==null?'—':fmt(t.received)}</td>${vcell(t.variance)}<td class="meta">${esc(s.notes||'')}</td></tr>`}).join('')}</tbody></table></div>`;
   $('#view').innerHTML=h;
+}
+
+/* ---------- Sales report for any dates ---------- */
+function salesAgg(from,to,bs){
+  const docs=Object.values(S.sales).filter(s=>s.date>=from&&s.date<=to&&bs.includes(s.branch)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.branch<b.branch?-1:1);
+  let tot=0,cr=0,vr=0;const per={},allM={};
+  for(const s of docs){const t=totals(s);tot+=t.total;cr+=t.credit;vr+=t.variance||0;const p=per[s.branch]??={days:0,byDept:{},cell:{},byM:{},total:0};p.days++;p.total+=t.total;
+    for(const[d,o]of Object.entries(s.amounts||{}))for(const[k,v]of Object.entries(o||{}))p.cell[d+'|'+k]=(p.cell[d+'|'+k]||0)+num(v);
+    for(const x of s.credits||[])p.cell[x.dept+'|Credit']=(p.cell[x.dept+'|Credit']||0)+num(x.amt);
+    for(const[k,v]of Object.entries(t.byM)){p.byM[k]=(p.byM[k]||0)+v;allM[k]=(allM[k]||0)+v}for(const[k,v]of Object.entries(t.byDept))p.byDept[k]=(p.byDept[k]||0)+v}
+  const days=Math.round((pd(to)-pd(from))/864e5)+1;
+  return{docs,per,tot,cr,vr,allM,days};
+}
+function branchTable(b,p){const c=CFG.branches[b],ms=[...c.methods,'Credit'];
+  return`<div class="scroll"><table><thead><tr><th>Department</th>${ms.map(x=>`<th class="n">${esc(x)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${c.depts.map(d=>`<tr><th>${esc(d)}</th>${ms.map(x=>`<td class="n">${fmt(p.cell[d+'|'+x])}</td>`).join('')}<td class="n b">${fmt(p.byDept[d])}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th>${ms.map(x=>`<td class="n">${fmt(p.byM[x])}</td>`).join('')}<td class="n">${fmt(p.total)}</td></tr></tfoot></table></div>`}
+function renderRange(modeBar){
+  S.rfrom??=addDays(today,-6);S.rto??=today;if(S.rfrom>S.rto)[S.rfrom,S.rto]=[S.rto,S.rfrom];
+  const bs=S.rb==='all'?allowedB():[S.rb].filter(b=>allowedB().includes(b)),A=salesAgg(S.rfrom,S.rto,bs);
+  let h=modeBar+`<div class="bar"><label>From<input type="date" data-act="rfrom" value="${S.rfrom}" max="${today}"></label><label>To<input type="date" data-act="rto" value="${S.rto}" max="${today}"></label>${branchSel('rb',S.rb,true)}<button class="sm" data-act="pdfsales"${A.docs.length?'':' disabled'}>Print sales report (PDF)</button></div>
+  <div class="kpis"><div class="panel kpi"><span>Total sales, ${esc(longd(S.rfrom))} to ${esc(longd(S.rto))}</span><b>${fmt(A.tot)}</b><small>${bs.map(b=>`${esc(bname(b))}: ${A.per[b]?.days||0}/${A.days} days recorded`).join(' · ')}</small></div>
+  <div class="panel kpi"><span>Credit sales</span><b>${fmt(A.cr)}</b><small>${A.tot?(A.cr/A.tot*100).toFixed(1):'0'}% of sales</small></div>
+  <div class="panel kpi"><span>Net reconciliation difference</span><b class="${Math.round(A.vr)<0?'neg':''}">${A.vr>0?'+':''}${fmt(A.vr)}</b><small>Negative means money short</small></div></div>`;
+  for(const b of bs){h+=`<h2>${esc(bname(b))} — by department and payment</h2>`;h+=A.per[b]?branchTable(b,A.per[b]):`<p class="empty">No days recorded in these dates.</p>`}
+  if(bs.length>1&&A.docs.length){const ms=Object.keys(A.allM).filter(k=>A.allM[k]);h+=`<h2>Both branches — by payment method</h2><div class="scroll"><table style="max-width:520px"><thead><tr><th>Payment</th><th class="n">Amount</th><th class="n">Share</th></tr></thead><tbody>${ms.map(k=>`<tr><th>${esc(k)}</th><td class="n">${fmt(A.allM[k])}</td><td class="n">${(A.allM[k]/A.tot*100).toFixed(1)}%</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td class="n">${fmt(A.tot)}</td><td></td></tr></tfoot></table></div>`}
+  h+=`<h2>Day by day</h2>`+(A.docs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th class="n">Sales</th><th class="n">Credit</th><th class="n">Received</th><th class="n">Difference</th></tr></thead><tbody>${A.docs.map(s=>{const t=totals(s);return`<tr class="click" data-act="openday" data-b="${esc(s.branch)}" data-d="${esc(s.date)}"><td>${nice(s.date)}${s.status==='Final'?'':' <span class="pill">Draft</span>'}</td><td>${esc(bname(s.branch))}</td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.credit)}</td><td class="n">${t.received==null?'—':fmt(t.received)}</td>${vcell(t.variance)}</tr>`}).join('')}</tbody></table></div>`:`<p class="empty">Nothing recorded in these dates.</p>`);
+  $('#view').innerHTML=h;
+}
+function pdfSales(from,to,bs){const A=salesAgg(from,to,bs);
+  makePdf(P=>{
+    ptitle(P,'Sales report',`${longd(from)} to ${longd(to)}   |   ${bs.length>1?'Both branches':bname(bs[0])}   |   amounts in UGX`);
+    ptext(P,`Total sales: ${fmt(A.tot)}   ·   Credit sales: ${fmt(A.cr)}   ·   Reconciliation difference: ${sgn(A.vr)}   ·   ${bs.map(b=>`${bname(b)} ${A.per[b]?.days||0}/${A.days} days recorded`).join(', ')}`);
+    for(const b of bs){const p=A.per[b];psub(P,`${bname(b)}: by department and payment method`);if(!p){P.y+=8;ptext(P,'No days recorded in these dates.');continue}
+      const c=CFG.branches[b],ms=[...c.methods,'Credit'];ptable(P,['Department',...ms,'Total'],c.depts.map(d=>[d,...ms.map(x=>fmt(p.cell[d+'|'+x])),fmt(p.byDept[d])]),['Total',...ms.map(x=>fmt(p.byM[x])),fmt(p.total)],1)}
+    if(bs.length>1){const ms=Object.keys(A.allM).filter(k=>A.allM[k]);psub(P,'Both branches: by payment method');ptable(P,['Payment','Amount','Share'],ms.map(k=>[k,fmt(A.allM[k]),(A.allM[k]/A.tot*100).toFixed(1)+'%']),['Total',fmt(A.tot),''],1)}
+    psub(P,'Day by day');ptable(P,['Date','Branch','Sales','Credit','Received','Difference','Status'],A.docs.map(s=>{const t=totals(s);return[longd(s.date),bname(s.branch),fmt(t.total),fmt(t.credit),t.received==null?'-':fmt(t.received),t.variance==null?'-':sgn(t.variance),s.status==='Final'?'Final':'Draft']}),null,[2,3,4,5]);
+    psign(P,['Prepared by','Checked by (operations manager)']);
+  },`Sales report ${from} to ${to}`,A.docs.length?'':'Nothing recorded in these dates');
 }
 
 /* ---------- Debtors ---------- */
@@ -1031,6 +1070,7 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   else if(a==='it'&&t.dataset.f==='item'){const it=R?.items[+t.dataset.ii],f=findItem(t.value,S.rdept);if(it&&f){if(!it.unit)it.unit=f.purchaseUnit||f.unit||'';if(!num(it.price)&&num(f.cost))it.price=num(f.cost);if(!it.sup&&(f.suppliers||[])[0])it.sup=f.suppliers[0];mark();renderReqs()}}
   else if(a==='slogo'){const f=t.files?.[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,360/im.width),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);SD.receipt=clone(SD.receipt||{});SD.receipt.logo=cv.toDataURL('image/png');SD.receipt.logoW=cv.width;SD.receipt.logoH=cv.height;mark();renderSettings();toast('Logo added — press Save settings')};im.onerror=()=>toast('That image could not be read');im.src=rd.result};rd.readAsDataURL(f)}
   else if(a==='sstd'){SD.stock=clone(SD.stock||[]);const x=SD.stock[t.dataset.si];x.depts??=[];x.depts=t.checked?[...new Set([...x.depts,t.dataset.d])]:x.depts.filter(d=>d!==t.dataset.d);mark()}
+  else if(a==='rfrom'){S.rfrom=t.value||S.rfrom;render()}else if(a==='rto'){S.rto=t.value||S.rto;render()}
   else if(a==='cdate'){S.cdate=t.value||today;OS.sel='';render()}
   else if(a==='ncr'&&t.dataset.f==='dept'){S.ncr??={};S.ncr.dept=t.value}
   else if(a==='oi'&&['dept','item','choice'].includes(t.dataset.f)){OS[t.dataset.f]=t.value;if(t.dataset.f==='dept')OS.item='';if(t.dataset.f!=='choice'){OS.choice='';render()}}
@@ -1079,6 +1119,8 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='adddep')addDeposit().catch(()=>{});
   else if(a==='deldep'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Sure?';return}write(()=>S.db.doc('deposits/'+t.dataset.id).delete(),'Deposit deleted').catch(()=>{})}
   else if(a==='pdfexp')pdfExpenses();
+  else if(a==='rmode'){S.rmode=t.dataset.v;render()}
+  else if(a==='pdfsales'){const bs=S.rb==='all'?allowedB():[S.rb].filter(b=>allowedB().includes(b));if(S.rmode==='range')pdfSales(S.rfrom,S.rto,bs);else{const[y,mm]=S.month.split('-').map(Number);pdfSales(S.month+'-01',S.month+'-'+String(new Date(y,mm,0).getDate()).padStart(2,'0'),bs)}}
   else if(a==='payexp')payExpense(t.dataset.id).catch(()=>{});
   else if(a==='unpayexp')write(()=>S.db.doc('expenses/'+t.dataset.id).update({paid:null}),'Payment undone').catch(()=>{});
   else if(a==='pdfbank')pdfBank();
