@@ -34,7 +34,7 @@ nav a[aria-current]{background:var(--bg);color:var(--ink);box-shadow:inset 0 2px
 #banner{display:none;background:var(--bannerbg);color:var(--bannerfg);padding:10px max(4vw,14px);font-size:14px}
 </style>
 <header><div class="hd"><h1>Branch sales desk</h1><p>Daily sales, reconciliations, requisitions and supplier orders · amounts in UGX</p><span id="who" class="meta" style="margin-left:auto;display:flex;gap:10px;align-items:center"></span></div>
-<nav id="nav" hidden><a href="#daily" id="dailytab">Daily sales</a><a href="#cust" id="custtab">Customer orders</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#stores" id="storestab">Stores</a><a href="#reports">Monthly reports</a><a href="#debtors">Creditors</a><a href="#expenses">Other expenses</a><a href="#bank" id="banktab">Banking</a><a href="#settings" id="settab">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
+<nav id="nav" hidden><a href="#daily" id="dailytab">Daily sales</a><a href="#cust" id="custtab">Customer orders</a><a href="#bookings" id="bookingstab">Bookings</a><a href="#reqs">Requisitions</a><a href="#orders">Supplier orders</a><a href="#stores" id="storestab">Stores</a><a href="#reports">Monthly reports</a><a href="#debtors">Creditors</a><a href="#expenses">Other expenses</a><a href="#bank" id="banktab">Banking</a><a href="#settings" id="settab">Settings</a><a href="#team" id="teamtab" hidden>Team</a></nav></header>
 <div id="banner"></div>
 <style>
 .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-bottom:22px}
@@ -102,7 +102,7 @@ const today=ymd(new Date());
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const DEF={branches:{A:{name:'Nabisere E-Club',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Nabisere Kalisizo',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],menu:{},stock:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
 let CFG=clone(DEF);
-const S={sales:{},reqs:{},exps:{},deps:{},stock:{},orders:{},oitems:{},opays:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),wto:addDays(monday(today),6),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
+const S={bookings:{},sales:{},reqs:{},exps:{},deps:{},stock:{},orders:{},oitems:{},opays:{},bfrom:today.slice(0,8)+'01',bto:today,bb:'all',em:today.slice(0,7),eb:'all',ep:'all',db:null,user:null,uid:'',canWrite:true,admin:false,tab:'daily',date:today,week:monday(today),wto:addDays(monday(today),6),rdept:'',month:today.slice(0,7),rb:'all',ob:'all',settled:false};
 let branch=ls.get('br','A'),D=null,R=null,SD=null,dirty=false;
 const lim=(b,d)=>{const L=CFG.limits||{},k=b+'|'+d;if(!(k in L))return 60;const v=L[k];return v==null||v===''?null:num(v)};
 const cats=(b,d)=>(CFG.cats?.[b+'|'+d]||[]).filter(c=>c&&c.name);
@@ -122,7 +122,7 @@ function totals(s){
   for(const c of s.credits||[]){const x=num(c.amt);byDept[c.dept]=(byDept[c.dept]||0)+x;credit+=x}
   total+=credit;byM.Credit=credit;
   const rk=Object.keys(s.received||{});let rec=null;if(rk.length){rec=0;for(const v of Object.values(s.received))rec+=num(v)}
-  const recMethods=rk.reduce((a,k)=>a+(byM[k]||0),0);
+  const ex=extraIn(s.branch,s.date),au=advUsedM(s.advUsed);const recMethods=rk.reduce((a,k)=>a+(byM[k]||0)-(au[k]||0)+(ex[k]||0),0);
   return{byDept,byM,total,credit,received:rec,variance:rec==null?null:rec-recMethods};
 }
 function weekSales(b,w){const o={};for(const s of Object.values(S.sales)){if(s.branch!==b||s.week!==w)continue;for(const[k,v]of Object.entries(totals(s).byDept))o[k]=(o[k]||0)+v}return o}
@@ -143,7 +143,7 @@ const vcell=v=>v==null?'<td class="n">—</td>':`<td class="n${Math.round(v)<0?'
 const noWrite=()=>S.canWrite&&S.db?'':' disabled';
 
 /* ---------- Daily sales ---------- */
-function draftDaily(id){S.ncr={cust:'',dept:'',amt:''};const s=S.sales[id];return{_id:id,amounts:clone(s?.amounts)||{},credits:clone(s?.credits)||[],received:clone(s?.received)||{},notes:s?.notes||''}}
+function draftDaily(id){S.ncr={cust:'',dept:'',amt:''};const _s=S.sales[id];const s=S.sales[id];return{_id:id,advUsed:clone(_s?.advUsed)||{},amounts:clone(s?.amounts)||{},credits:clone(s?.credits)||[],received:clone(s?.received)||{},notes:s?.notes||''}}
 function renderDaily(){
   const c=CFG.branches[branch],id=branch+'_'+S.date,saved=S.sales[id];
   if(!D||D._id!==id){D=draftDaily(id);dirty=false}
@@ -164,7 +164,9 @@ function renderDaily(){
   if(!D.credits.length)h+=`<tr><td colspan="4" class="meta">No credit sales added for this day.</td></tr>`;
   D.credits.forEach((x,ci)=>{const paid=(x.payments||[]).reduce((a,p)=>a+num(p.amt),0);h+=`<tr><td><b>${esc(x.cust)}</b>${x.orderId?'<br><small class="meta">from a customer order</small>':''}</td><td>${esc(x.dept)}</td><td class="n">${fmt(x.amt)}${paid?`<br><small class="meta">${fmt(paid)} paid</small>`:''}</td><td><button class="sm" data-act="delcr" data-ci="${ci}" aria-label="Remove credit sale">Remove</button></td></tr>`});
   h+=`</tbody><tfoot><tr><th colspan="2">Credit total</th><td class="n">${fmt(D.credits.reduce((a,x)=>a+num(x.amt),0))}</td><td></td></tr></tfoot></table></div></div>`;
-  h+=`<div><h2>Reconciliation</h2><div class="scroll"><table><thead><tr><th>Payment</th><th class="n">Sales recorded</th><th class="n">Actually received</th><th class="n">Difference</th></tr></thead><tbody>`;
+  {const ex=extraIn(branch,S.date),au=advUsedM(D.advUsed),ad=advIn(branch,S.date),rp=repayIn(branch,S.date),sum=o=>Object.values(o).reduce((a,v)=>a+v,0),lst=o=>Object.entries(o).filter(([,v])=>v).map(([k,v])=>esc(k)+' '+fmt(v)).join(', ');
+   var recNote=(sum(ad)||sum(rp)||sum(au))?`<p class="meta" style="margin:0 0 8px">${sum(ad)?`Deposits for bookings received today: <b>${fmt(sum(ad))}</b> (${lst(ad)}). `:''}${sum(rp)?`Credit repayments received today: <b>${fmt(sum(rp))}</b> (${lst(rp)}). `:''}${sum(au)?`Sales paid from earlier deposits: <b>${fmt(sum(au))}</b> — not expected again today. `:''}The expected amounts below allow for these.</p>`:''}
+  h+=`<div><h2>Reconciliation</h2>${recNote}<div class="scroll"><table><thead><tr><th>Payment</th><th class="n">Expected</th><th class="n">Actually received</th><th class="n">Difference</th></tr></thead><tbody>`;
   ms.forEach((m,mi)=>{h+=`<tr><th>${esc(m)}</th><td class="n" id="rx${mi}"></td><td class="n"><input inputmode="numeric" aria-label="${esc(m)} received" data-act="rec" data-mi="${mi}" value="${D.received[m]!=null?fmt(D.received[m]):''}" style="width:130px;text-align:right" placeholder="${m==='Cash'?'Cash counted':'From statement'}"></td><td class="n" id="rv${mi}"></td></tr>`});
   h+=`</tbody><tfoot><tr><th>Total</th><td class="n" id="rxt"></td><td class="n" id="rrt"></td><td class="n" id="rvt"></td></tr></tfoot></table></div><p class="meta">Enter cash counted and the amounts on each mobile money / ${esc(ms[3]||'card')} statement. A negative difference is a shortage.</p></div></div>`;
   h+=`<h2>Notes</h2><textarea data-act="notes" placeholder="Explain any shortage, voids, complimentary items…">${esc(D.notes)}</textarea>
@@ -177,14 +179,14 @@ function recalcDaily(){
   const c=CFG.branches[branch],ms=c.methods;let gt=0,ct=0;const mt=ms.map(()=>0);
   c.depts.forEach((d,di)=>{let t=0;ms.forEach((m,mi)=>{const v=num(D.amounts[d]?.[m]);t+=v;mt[mi]+=v});const cr=D.credits.filter(x=>x.dept===d).reduce((a,x)=>a+num(x.amt),0);ct+=cr;t+=cr;gt+=t;$('#dc'+di).textContent=cr?fmt(cr):'—';$('#dt'+di).textContent=fmt(t)});
   ms.forEach((m,mi)=>$('#mt'+mi).textContent=fmt(mt[mi]));$('#mtc').textContent=fmt(ct);$('#gt').textContent=fmt(gt);
-  let rx=0,rr=0,any=false;
+  let rx=0,rr=0,any=false;const ex=extraIn(branch,S.date),au=advUsedM(D.advUsed);ms.forEach((m,mi)=>{mt[mi]=mt[mi]-(au[m]||0)+(ex[m]||0)});
   ms.forEach((m,mi)=>{$('#rx'+mi).textContent=fmt(mt[mi]);const e=$('#rv'+mi);if(D.received[m]==null){e.textContent='—';e.className='n'}else{any=true;const v=num(D.received[m])-mt[mi];rx+=mt[mi];rr+=num(D.received[m]);e.textContent=(v>0?'+':'')+fmt(v);e.className='n'+(Math.round(v)<0?' neg':'')}});
   $('#rxt').textContent=fmt(mt.reduce((a,b)=>a+b,0));$('#rrt').textContent=any?fmt(rr):'—';const v=rr-rx;$('#rvt').textContent=any?(v>0?'+':'')+fmt(v):'—';$('#rvt').className='n'+(any&&Math.round(v)<0?' neg':'');
   const dd=$('#dirty');if(dd)dd.hidden=!dirty;
 }
 async function saveDaily(st){
   const c=CFG.branches[branch];
-  const body={branch,date:S.date,month:S.date.slice(0,7),week:monday(S.date),amounts:D.amounts,credits:D.credits.filter(x=>x.cust||num(x.amt)).map(x=>({...x,amt:num(x.amt),dept:x.dept||c.depts[0]})),received:D.received,notes:D.notes,status:st==='Final'?'Final':'Draft',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()};
+  const body={branch,date:S.date,month:S.date.slice(0,7),week:monday(S.date),amounts:D.amounts,credits:D.credits.filter(x=>x.cust||num(x.amt)).map(x=>({...x,amt:num(x.amt),dept:x.dept||c.depts[0]})),received:D.received,advUsed:D.advUsed||{},notes:D.notes,status:st==='Final'?'Final':'Draft',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()};
   if(body.credits.some(x=>!x.cust))return toast('Add a customer name for each credit sale');
   if(st==='Final'&&a_open()>0&&!S.admin)return toast('Some customer orders for this day are still open — close them first');
   await write(()=>S.db.doc('sales/'+D._id).set(body),st==='Final'?'Day saved as final':'Draft saved');await writeSaleStock();dirty=false;render();
@@ -273,6 +275,7 @@ function acctFlows(){
   for(const a of accts())g(a.id);
   for(const d of Object.values(S.deps))if(ok(d.date))g(d.account).dep+=num(d.amount);
   for(const r of Object.values(S.reqs))if(r.payment&&ok(r.payment.date))for(const p of r.payment.parts||[])if(num(p.amt))g(p.acct).req+=num(p.amt);
+  for(const bk of Object.values(S.bookings||{}))if(bk.cancel&&num(bk.cancel.refund)&&bk.cancel.account&&ok(bk.cancel.date))g(bk.cancel.account).exp+=num(bk.cancel.refund);
   for(const e of Object.values(S.exps))if(e.paid&&e.status!=='Rejected'&&ok(e.paid.date))g(e.paid.account||e.account).exp+=num(e.paid.amount??e.amount);
   for(const x of Object.values(f))x.bal=x.open+x.dep-x.req-x.exp;return f;
 }
@@ -323,25 +326,27 @@ function oSum(id){const it=oItems(id).reduce((a,i)=>a+num(i.qty)*num(i.price),0)
 function custNames(){const s=new Set();for(const x of Object.values(S.sales))for(const c of x.credits||[])if(c.cust)s.add(String(c.cust).trim());for(const o of Object.values(S.orders))if(o.customer)s.add(String(o.customer).trim());return[...s].sort()}
 function orderAlloc(b,date){
   const os=Object.entries(S.orders).map(([id,o])=>({id,...o})).filter(o=>o.branch===b&&o.date===date);
-  const amounts={},cr={};let paid=0,open=0,total=0;
+  const amounts={},cr={},advUsed={};let paid=0,open=0,total=0,kept=0;
   for(const o of os){if(o.status==='Void')continue;if(o.status!=='Paid'){open++;continue}paid++;
     const its=oItems(o.id),ps=oPays(o.id),it=its.reduce((a,i)=>a+num(i.qty)*num(i.price),0),pt=ps.reduce((a,p)=>a+num(p.amount),0);if(!it||!pt)continue;total+=it;
     const byD={};for(const i of its)byD[i.dept]=(byD[i.dept]||0)+num(i.qty)*num(i.price);
     for(const p of ps){const share=num(p.amount)/pt;for(const[d,v]of Object.entries(byD)){const x=Math.round(v*share);if(!x)continue;
       if(p.method==='Credit'){const k='o_'+o.id+'_'+slug(d);cr[k]??={id:k,orderId:o.id,cust:o.customer||'Order '+(o.ref||''),dept:d,amt:0};cr[k].amt+=x}
-      else{amounts[d]??={};amounts[d][p.method]=(amounts[d][p.method]||0)+x}}}}
-  return{amounts,credits:Object.values(cr),paid,open,total};
+      else{amounts[d]??={};amounts[d][p.method]=(amounts[d][p.method]||0)+x;if(p.advance){advUsed[d]??={};advUsed[d][p.method]=(advUsed[d][p.method]||0)+x}}}}}
+  for(const bk of Object.values(S.bookings||{})){if(bk.branch!==b||bk.status!=='Cancelled'||bk.cancel?.date!==date||!(num(bk.cancel.kept)>0))continue;const pt=bkPaid(bk);if(!pt)continue;kept+=num(bk.cancel.kept);
+    for(const p of bk.payments||[]){const x=Math.round(num(bk.cancel.kept)*num(p.amount)/pt);if(!x)continue;amounts[bk.dept]??={};amounts[bk.dept][p.method]=(amounts[bk.dept][p.method]||0)+x;advUsed[bk.dept]??={};advUsed[bk.dept][p.method]=(advUsed[bk.dept][p.method]||0)+x}}
+  return{amounts,credits:Object.values(cr),paid,open,total,advUsed,kept};
 }
 function fillFromOrders(){
-  const a=orderAlloc(branch,S.date);if(!a.paid)return toast('No paid customer orders for this day');
-  D.amounts=clone(a.amounts);
+  const a=orderAlloc(branch,S.date);if(!a.paid&&!a.kept)return toast('No paid customer orders for this day');
+  D.amounts=clone(a.amounts);D.advUsed=clone(a.advUsed);
   const keep=D.credits.filter(c=>!c.orderId),old=Object.fromEntries(D.credits.filter(c=>c.orderId).map(c=>[c.id,c]));
   D.credits=[...keep,...a.credits.map(c=>({...c,payments:old[c.id]?.payments||[]}))];
   mark();renderDaily();toast(`Filled from ${a.paid} paid order(s)${a.open?` — ${a.open} still open`:''}`);
 }
 function ordersPanel(){
-  const a=orderAlloc(branch,S.date);if(!a.paid&&!a.open)return'';
-  return`<div class="panel" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center"><span><b>Customer orders this day:</b> ${a.paid} paid, total ${fmt(a.total)}${a.open?` · <span class="neg">${a.open} still open</span>`:''}</span><button class="sm" data-act="fillorders"${a.paid?'':' disabled'}>Fill in from paid orders</button><span class="meta">Replaces the amounts below with the orders' figures, split by department and payment. Credit payments are added to the creditors list.</span></div>`;
+  const a=orderAlloc(branch,S.date);if(!a.paid&&!a.open&&!a.kept)return'';
+  return`<div class="panel" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center"><span><b>Customer orders this day:</b> ${a.paid} paid, total ${fmt(a.total)}${a.open?` · <span class="neg">${a.open} still open</span>`:''}${a.kept?` · ${fmt(a.kept)} kept from cancelled bookings`:''}</span><button class="sm" data-act="fillorders"${a.paid||a.kept?'':' disabled'}>Fill in from paid orders</button><span class="meta">Replaces the amounts below with the orders' figures, split by department and payment. Credit payments are added to the creditors list.</span></div>`;
 }
 function renderCust(){
   if(!allowedB().includes(branch))branch=allowedB()[0];
@@ -370,12 +375,12 @@ function renderCust(){
       ${OS.item==='other'?`<label>Item name<input data-act="oi" data-f="oname" value="${esc(OS.oname)}"></label><label>Price (UGX)<input inputmode="numeric" data-act="oi" data-f="price" value="${esc(OS.price)}" style="text-align:right"></label>`:''}
       <label>Quantity<input inputmode="decimal" data-act="oi" data-f="qty" value="${esc(OS.qty)}" style="text-align:right"></label></div>
       <div class="actions" style="margin:0"><button class="pri" data-act="oadditem">Add item</button>${menu.length?'':'<span class="meta">No price list for this department yet — the operations manager adds it in Settings. Use “Other item” meanwhile.</span>'}</div></div>`;
-    h+=`<h2>Payments</h2><div class="scroll"><table class="stack"><thead><tr><th>Paid by</th><th class="n">Amount</th><th class="n">Share</th><th>Recorded by</th><th></th></tr></thead><tbody>${ps.length?ps.map(p=>`<tr><td>${esc(p.method)}</td><td class="n">${fmt(p.amount)}</td><td class="n">${s.total?(num(p.amount)/s.total*100).toFixed(0)+'%':'—'}</td><td class="meta">${esc(p.byName||'')}</td><td>${open&&(canManageOrders()||p.by===myId())?`<button class="sm" data-act="odelpay" data-id="${esc(p.id)}">Remove</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="meta">No payments yet.</td></tr>`}</tbody><tfoot><tr><th>Paid</th><td class="n">${fmt(s.paid)}</td><td colspan="3" class="${Math.round(s.bal)!==0?'neg':''}">Balance ${fmt(s.bal)}</td></tr></tfoot></table></div>`;
+    h+=`<h2>Payments</h2><div class="scroll"><table class="stack"><thead><tr><th>Paid by</th><th class="n">Amount</th><th class="n">Share</th><th>Recorded by</th><th></th></tr></thead><tbody>${ps.length?ps.map(p=>`<tr><td>${esc(p.method)}${p.advance?' <small class="meta">(paid in advance)</small>':''}</td><td class="n">${fmt(p.amount)}</td><td class="n">${s.total?(num(p.amount)/s.total*100).toFixed(0)+'%':'—'}</td><td class="meta">${esc(p.byName||'')}</td><td>${open&&(canManageOrders()||p.by===myId())?`<button class="sm" data-act="odelpay" data-id="${esc(p.id)}">Remove</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="meta">No payments yet.</td></tr>`}</tbody><tfoot><tr><th>Paid</th><td class="n">${fmt(s.paid)}</td><td colspan="3" class="${Math.round(s.bal)!==0?'neg':''}">Balance ${fmt(s.bal)}</td></tr></tfoot></table></div>`;
     if(open){const pms=[...c.methods,'Credit'];if(!pms.includes(OS.pm))OS.pm=pms[0];
       h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px"><b>Add a payment</b><div class="two" style="gap:10px"><label>Paid by<select data-act="op" data-f="pm">${pms.map(m=>`<option${m===OS.pm?' selected':''}>${esc(m)}</option>`).join('')}</select></label><label>Amount (UGX)<input inputmode="numeric" data-act="op" data-f="pamt" value="${esc(OS.pamt)}" placeholder="${s.bal>0?fmt(s.bal):''}" style="text-align:right"></label></div>
       <div class="actions" style="margin:0"><button class="pri" data-act="oaddpay">Add payment</button>${OS.pm==='Credit'?`<span class="meta">Credit goes on the creditors list under “${esc(o.customer||'')}”.</span>`:''}</div></div>
-      <div class="actions"><button class="pri" data-act="oclose"${its.length&&Math.abs(s.bal)<1?'':' disabled'}>Close order (fully paid)</button>${canManageOrders()?`<button data-act="ovoid">Void order</button>`:''}</div>`}
-    else if(canManageOrders())h+=`<div class="actions"><button data-act="oreopen">Reopen order</button></div>`;
+      <div class="actions"><button class="pri" data-act="oclose"${its.length&&Math.abs(s.bal)<1?'':' disabled'}>Close order (fully paid)</button>${canManageOrders()?`<button data-act="ovoid">Void order</button>`:''}${S.admin?`<button data-act="odelorder">Delete order</button>`:''}</div>`}
+    else if(canManageOrders())h+=`<div class="actions"><button data-act="oreopen">Reopen order</button>${S.admin?`<button data-act="odelorder">Delete order</button>`:''}</div>`;
   }
   h+=`</div></div>`;
   $('#view').innerHTML=h;
@@ -404,6 +409,9 @@ function orderAction(a,t){
   else if(a==='odelpay')write(()=>S.db.doc('orderPays/'+t.dataset.id).delete(),'Payment removed').catch(()=>{});
   else if(a==='oclose'){const s=oSum(OS.sel);if(Math.abs(s.bal)>=1)return toast('The order is not fully paid');write(()=>S.db.doc('orders/'+OS.sel).update({status:'Paid',closedBy:S.me?.email||'',closedAt:Date.now()}),'Order closed').catch(()=>{})}
   else if(a==='ovoid'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to void';return}write(()=>S.db.doc('orders/'+OS.sel).update({status:'Void'}),'Order voided').catch(()=>{})}
+  else if(a==='odelorder'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete for good';return true}
+    const id=OS.sel,o=S.orders[id];if(!o)return true;const its=oItems(id),ps=oPays(id),nm=o.customer||'Order';
+    write(async()=>{for(const i of its)await S.db.doc('orderItems/'+i.id).delete();for(const p of ps)await S.db.doc('orderPays/'+p.id).delete();await S.db.doc('orders/'+id).delete()},`${nm}'s order deleted${o.status==='Paid'&&S.sales[o.branch+'_'+o.date]?' — re-fill and save that day on Daily sales':''}`).then(()=>{OS.sel='';render()}).catch(()=>{})}
   else if(a==='oreopen')write(()=>S.db.doc('orders/'+OS.sel).update({status:'Open'}),'Order reopened').catch(()=>{});
   else if(a==='fillorders')fillFromOrders();
   else if(a==='osame'){OS.ref=S.orders[OS.sel]?.ref||'';OS.cust='';OS.sel='';render();const f=document.querySelector('[data-act=on][data-f=cust]');if(f){f.focus();f.scrollIntoView?.({block:'center'})}toast('Enter the next customer’s name, then Start order')}
@@ -629,6 +637,123 @@ function stockAction(a,t){
   else return false;return true;
 }
 
+/* ---------- Bookings (rooms, events, group meals) ---------- */
+const BKINDS=['Room','Event','Group meal'];
+const bkPaid=b=>(b.payments||[]).reduce((a,p)=>a+num(p.amount),0);
+function advIn(br,date){const o={};for(const b of Object.values(S.bookings||{})){if(b.branch!==br)continue;for(const p of b.payments||[])if(p.date===date)o[p.method]=(o[p.method]||0)+num(p.amount)}return o}
+function repayIn(br,date){const o={};for(const s of Object.values(S.sales))if(s.branch===br)for(const c of s.credits||[])for(const p of c.payments||[])if(p.date===date){const m=p.method||'Cash';o[m]=(o[m]||0)+num(p.amt)}return o}
+function extraIn(br,d){const o={...advIn(br,d)};for(const[k,v]of Object.entries(repayIn(br,d)))o[k]=(o[k]||0)+v;return o}
+function advUsedM(au){const o={};for(const m of Object.values(au||{}))for(const[k,v]of Object.entries(m||{}))o[k]=(o[k]||0)+num(v);return o}
+function defDept(kind,b){const ds=CFG.branches[b]?.depts||[];return kind==='Room'?(ds.find(d=>/accom|room/i.test(d))||ds[0]):kind==='Group meal'?(ds.find(d=>/kitchen/i.test(d))||ds[0]):ds[0]}
+function blankBk(){return{id:'',customer:'',phone:'',kind:'Room',dept:defDept('Room',branch),what:'',from:today,to:addDays(today,1),price:'',notes:'',dep:'',depm:CFG.branches[branch]?.methods[0]||'Cash'}}
+function renderBookings(){
+  if(!allowedB().includes(branch))branch=allowedB()[0];const c=CFG.branches[branch];S.bkv??='upcoming';
+  if(!S.bkf||S.bkf._b!==branch){S.bkf={...blankBk(),_b:branch}}const F=S.bkf;if(!c.depts.includes(F.dept))F.dept=defDept(F.kind,branch);
+  const all=Object.entries(S.bookings||{}).map(([id,b])=>({id,...b})).filter(b=>b.branch===branch);
+  const end=b=>b.to||b.from,f={upcoming:b=>b.status==='Booked'&&end(b)>=today,today:b=>b.status!=='Cancelled'&&b.from<=today&&end(b)>=today,past:b=>b.status!=='Cancelled'&&end(b)<today,cancelled:b=>b.status==='Cancelled'}[S.bkv];
+  const list=all.filter(f).sort((a,b)=>S.bkv==='upcoming'||S.bkv==='today'?(a.from<b.from?-1:1):(a.from<b.from?1:-1)),held=all.filter(b=>b.status==='Booked');
+  const items=allItems().filter(x=>x.sold!==false&&(x.depts||[]).includes(F.dept)&&inB(branch)(x));
+  const nights=Math.max(1,pdays(F.from,F.to)-1),it=items.find(x=>x.name.toLowerCase()===String(F.what).trim().toLowerCase()),sug=it?num(it.price)*(F.kind==='Room'?nights:1):0;
+  let h=`<div class="bar">${branchSel()}<span style="display:flex;gap:6px;flex-wrap:wrap">${[['upcoming','Upcoming'],['today','Today'],['past','Past'],['cancelled','Cancelled']].map(([k,l])=>`<button class="sm${S.bkv===k?' pri':''}" data-act="bkview" data-v="${k}">${l}</button>`).join('')}</span></div>
+  <div class="kpis"><div class="panel kpi"><span>Open bookings</span><b>${held.length}</b><small>${held.filter(b=>b.from===today).length} arriving today</small></div><div class="panel kpi"><span>Deposits held</span><b>${fmt(held.reduce((a,b)=>a+bkPaid(b),0))}</b><small>Paid in advance, not yet used</small></div><div class="panel kpi"><span>Balance still to collect</span><b>${fmt(held.reduce((a,b)=>a+Math.max(0,num(b.price)-bkPaid(b)),0))}</b><small>On open bookings</small></div></div>
+  <div class="two"><div><h2>Bookings</h2>`;
+  h+=list.length?`<div class="scroll"><table><thead><tr><th>Dates</th><th>Customer</th><th>What</th><th class="n">Price</th><th class="n">Paid</th><th>Status</th></tr></thead><tbody>${list.map(b=>`<tr class="click" data-act="bksel" data-id="${esc(b.id)}"${b.id===S.bksel?' style="background:var(--pan2)"':''}><td>${nice(b.from)}${end(b)!==b.from?'–'+nice(end(b)):''}</td><td><b>${esc(b.customer)}</b>${b.phone?`<br><small class="meta">${esc(b.phone)}</small>`:''}</td><td>${esc(b.kind)}${b.what?': '+esc(b.what):''}</td><td class="n">${fmt(b.price)}</td><td class="n">${fmt(bkPaid(b))}</td><td><span class="pill ${b.status==='Converted'?'on':b.status==='Cancelled'?'warn':''}">${b.status==='Converted'?'Served':esc(b.status)}</span></td></tr>`).join('')}</tbody></table></div>`:`<p class="empty">No ${S.bkv} bookings.</p>`;
+  h+=`<h2>${F.id?'Edit booking':'New booking'}</h2><div class="panel" style="display:grid;gap:10px${F.id?';outline:2px solid var(--rose)':''}"><div class="two" style="gap:10px">
+  <label>Customer name<input data-act="bkf" data-f="customer" value="${esc(F.customer)}" list="custlist3"><datalist id="custlist3">${custNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
+  <label>Phone<input data-act="bkf" data-f="phone" value="${esc(F.phone)}" placeholder="07…"></label>
+  <label>Type<select data-act="bkfk">${BKINDS.map(k=>`<option${k===F.kind?' selected':''}>${k}</option>`).join('')}</select></label>
+  <label>Department<select data-act="bkf" data-f="dept">${c.depts.map(d=>`<option${d===F.dept?' selected':''}>${esc(d)}</option>`).join('')}</select></label>
+  <label>${F.kind==='Room'?'Room category':F.kind==='Event'?'Event':'Meal / package'}<input data-act="bkf" data-f="what" value="${esc(F.what)}" list="bkitems" placeholder="${F.kind==='Room'?'e.g. Deluxe room':F.kind==='Event'?'e.g. Wedding reception, 80 guests':'e.g. Buffet for 25'}"><datalist id="bkitems">${items.map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist></label>
+  <label>${F.kind==='Room'?'Check-in':'Date'}<input type="date" data-act="bkfd" data-f="from" value="${esc(F.from)}"></label>
+  <label>${F.kind==='Room'?'Check-out':'Ends (same day if one day)'}<input type="date" data-act="bkfd" data-f="to" value="${esc(F.to)}"></label>
+  <label>Agreed total price (UGX)<input inputmode="numeric" data-act="bkf" data-f="price" value="${F.price!==''&&F.price!=null?fmt(F.price):''}" placeholder="${sug?fmt(sug):''}" style="text-align:right"></label></div>
+  ${sug?`<p class="meta" style="margin:0">${esc(it.name)} is ${fmt(it.price)}${F.kind==='Room'?` per night × ${nights} night${nights>1?'s':''}`:''} = ${fmt(sug)}. Leave the price empty to use this.</p>`:''}
+  <label>Notes<input data-act="bkf" data-f="notes" value="${esc(F.notes)}" placeholder="Special requests, number of guests…"></label>
+  ${F.id?'':`<div class="two" style="gap:10px"><label>Deposit paid now (optional)<input inputmode="numeric" data-act="bkf" data-f="dep" value="${esc(F.dep)}" style="text-align:right"></label><label>Paid by<select data-act="bkf" data-f="depm">${c.methods.map(m=>`<option${m===F.depm?' selected':''}>${esc(m)}</option>`).join('')}</select></label></div>`}
+  <div class="actions" style="margin:0"><button class="pri" data-act="bksave">${F.id?'Save changes':'Save booking'}</button>${F.id?'<button data-act="bkcancelform">Cancel editing</button>':''}</div></div></div><div>`;
+  const b=S.bksel&&S.bookings[S.bksel]?{id:S.bksel,...S.bookings[S.bksel]}:null;
+  if(!b)h+=`<h2>Booking details</h2><p class="empty">Choose a booking on the list, or record a new one.</p>`;
+  else{const paid=bkPaid(b),bal=num(b.price)-paid,open=b.status==='Booked';
+    h+=`<h2>${esc(b.customer)} <span class="pill ${b.status==='Converted'?'on':b.status==='Cancelled'?'warn':''}">${b.status==='Converted'?'Served':esc(b.status)}</span></h2>
+    <p style="margin:0 0 10px">${esc(b.kind)}${b.what?': <b>'+esc(b.what)+'</b>':''} · ${esc(b.dept)}<br>${b.kind==='Room'?'Check-in':'Date'} ${esc(longd(b.from))}${(b.to||b.from)!==b.from?` · ${b.kind==='Room'?'check-out':'until'} ${esc(longd(b.to))}`:''}${b.phone?'<br>Phone '+esc(b.phone):''}${b.notes?`<br><span class="meta">${esc(b.notes)}</span>`:''}</p>
+    <div class="kpis"><div class="panel kpi"><span>Agreed price</span><b>${fmt(b.price)}</b></div><div class="panel kpi"><span>Paid in advance</span><b>${fmt(paid)}</b></div><div class="panel kpi"><span>Balance</span><b class="${bal>0.5&&open?'neg':''}">${fmt(Math.max(0,bal))}</b></div></div>
+    <h2>Deposits</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Paid by</th><th class="n">Amount</th><th>Recorded by</th><th></th></tr></thead><tbody>${(b.payments||[]).length?(b.payments||[]).map(p=>`<tr><td>${nice(p.date)}</td><td>${esc(p.method)}</td><td class="n">${fmt(p.amount)}</td><td class="meta">${esc(p.byName||'')}</td><td>${open&&canManageOrders()?`<button class="sm" data-act="bkdelpay" data-id="${esc(p.id)}">Remove</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="meta">No deposits yet.</td></tr>`}</tbody></table></div>`;
+    if(open)h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px"><b>Record a deposit</b><div class="two" style="gap:10px"><label>Date<input type="date" id="bkpd" value="${today}" max="${today}"></label><label>Amount (UGX)<input inputmode="numeric" id="bkpa" placeholder="${bal>0?fmt(bal):''}" style="text-align:right"></label><label>Paid by<select id="bkpm">${c.methods.map(m=>`<option>${esc(m)}</option>`).join('')}</select></label></div><div class="actions" style="margin:0"><button class="pri" data-act="bkaddpay">Add deposit</button></div></div>`;
+    h+=`<div class="actions"><button class="sm" data-act="bkreceipt"${(b.payments||[]).length?'':' disabled'}>Print deposit receipt (PDF)</button>${open?`<button class="pri" data-act="bkorder">Start order from this booking</button><button class="sm" data-act="bkedit">Edit</button><button class="sm" data-act="bkcancel">Cancel booking</button>`:''}${b.status==='Converted'&&b.orderId?`<button class="sm" data-act="bkopenorder">Open the order</button>`:''}${S.admin?'<button class="sm" data-act="bkdel">Delete</button>':''}</div>`;
+    if(open&&S.bkcx===b.id)h+=`<div class="panel" style="display:grid;gap:10px;margin-top:12px;outline:2px solid var(--rose)"><b>Cancel this booking</b><p class="meta" style="margin:0">${fmt(paid)} was paid in advance. Enter how much is refunded; the rest is kept and counted as income on the cancellation date.</p><div class="two" style="gap:10px"><label>Cancellation date<input type="date" id="bkcd" value="${today}" max="${today}"></label><label>Refund (UGX)<input inputmode="numeric" id="bkcr" value="0" style="text-align:right"></label><label>Refunded from account<select id="bkca">${accts().map(a=>`<option value="${esc(a.id)}">${esc(a.id)} · ${esc(a.name)}</option>`).join('')}</select></label></div><div class="actions" style="margin:0"><button class="pri" data-act="bkcancelok">Confirm cancellation</button><button data-act="bkcancelno">Keep the booking</button></div></div>`;
+    if(b.status==='Cancelled'&&b.cancel)h+=`<p class="meta">Cancelled on ${nice(b.cancel.date)}: refunded ${fmt(b.cancel.refund)}${num(b.cancel.refund)?' from account '+esc(b.cancel.account):''}, kept ${fmt(b.cancel.kept)}.</p>`;
+  }
+  h+=`</div></div>`;$('#view').innerHTML=h;
+}
+async function saveBooking(){const F=S.bkf,cust=String(F.customer||'').trim();if(!cust)return toast('Enter the customer name');if(F.to&&F.to<F.from)return toast('The end date is before the start date');
+  const items=allItems().filter(x=>(x.depts||[]).includes(F.dept)&&inB(branch)(x)),it=items.find(x=>x.name.toLowerCase()===String(F.what).trim().toLowerCase()),nights=Math.max(1,pdays(F.from,F.to)-1);
+  const price=num(F.price)||(it?num(it.price)*(F.kind==='Room'?nights:1):0);if(!(price>0))return toast('Enter the agreed price');
+  const body={branch,customer:cust,phone:String(F.phone||'').trim(),kind:F.kind,dept:F.dept,what:String(F.what||'').trim(),from:F.from,to:F.to||F.from,price,notes:String(F.notes||'').trim()};
+  if(F.id){await write(()=>S.db.doc('bookings/'+F.id).update(body),'Booking updated')}
+  else{const dep=num(F.dep),id=`${branch}_${F.from}_${uid()}`;await write(()=>S.db.doc('bookings/'+id).set({...body,status:'Booked',payments:dep>0?[{id:uid(),date:today,amount:dep,method:F.depm,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}]:[],by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}),dep>0?'Booking saved with deposit':'Booking saved');S.bksel=id}
+  S.bkf={...blankBk(),_b:branch};render()}
+async function bkAddPay(){const b=S.bookings[S.bksel];if(!b)return;const amt=num($('#bkpa').value)||Math.max(0,num(b.price)-bkPaid(b)),d=$('#bkpd').value||today;if(!(amt>0))return toast('Enter the amount');
+  await write(()=>S.db.doc('bookings/'+S.bksel).update({payments:[...clone(b.payments||[]),{id:uid(),date:d,amount:amt,method:$('#bkpm').value,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}]}),'Deposit recorded');render()}
+async function bookingToOrder(){const id=S.bksel,b=S.bookings[id];if(!b)return;const oid=`${b.branch}_${today}_${uid()}`;
+  await write(async()=>{await S.db.doc('orders/'+oid).set({branch:b.branch,date:today,customer:b.customer,ref:b.what||b.kind,status:'Open',bookingId:id,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()});
+    await S.db.doc('orderItems/'+oid+'_'+uid()).set({branch:b.branch,orderId:oid,date:today,dept:b.dept,item:`${b.kind}${b.what?': '+b.what:''}`,qty:1,price:num(b.price),custom:true,itemId:'',by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()});
+    for(const p of b.payments||[])if(num(p.amount))await S.db.doc('orderPays/'+oid+'_'+uid()).set({branch:b.branch,orderId:oid,date:today,method:p.method,amount:num(p.amount),advance:true,bookingId:id,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()});
+    await S.db.doc('bookings/'+id).update({status:'Converted',orderId:oid,orderDate:today})},'Order started — deposits applied. Add any extras and take the balance.');
+  S.cdate=today;OS.sel=oid;location.hash='cust';route()}
+async function bkCancel(){const b=S.bookings[S.bksel];if(!b)return;const paid=bkPaid(b),ref=num($('#bkcr').value);if(ref<0||ref>paid+0.5)return toast(`The refund can be at most ${fmt(paid)}`);
+  await write(()=>S.db.doc('bookings/'+S.bksel).update({status:'Cancelled',cancel:{date:$('#bkcd').value||today,refund:ref,account:ref?$('#bkca').value:'',kept:paid-ref,by:S.me?.email||'',byName:S.me?.name||'',at:Date.now()}}),'Booking cancelled');S.bkcx='';render()}
+function printDeposit(){const id=S.bksel,b=S.bookings[id];if(!b)return;loadLib().then(J=>{
+  const rc=CFG.receipt||{},W=227,M=12,R_=W-M,ps=b.payments||[],paid=bkPaid(b);
+  const draw=doc=>{let y=16;const c=(t,sz,bo)=>{doc.setFont('helvetica',bo?'bold':'normal');doc.setFontSize(sz);for(const l of doc.splitTextToSize(String(t),W-2*M)){doc.text(l,W/2,y+sz*.8,{align:'center'});y+=sz*1.25}};
+    const line=()=>{doc.setLineDashPattern([2,2],0);doc.line(M,y+3,R_,y+3);doc.setLineDashPattern([],0);y+=10};const kv=(k,v,sz=10,bo)=>{doc.setFont('helvetica',bo?'bold':'normal');doc.setFontSize(sz);doc.text(k,M,y+sz*.8);doc.text(String(v),R_,y+sz*.8,{align:'right'});y+=sz*1.3};
+    if(rc.logo){try{const lw=Math.min(120,num(rc.logoW)||120),lh=lw*(num(rc.logoH)||1)/(num(rc.logoW)||1);doc.addImage(rc.logo,'PNG',(W-lw)/2,y,lw,lh);y+=lh+6}catch{}}
+    c(rc.name||bname(b.branch),15,true);if(rc.name)c(bname(b.branch),10);{const hd=rc.headers?.[b.branch]??rc.header;if(hd)c(hd,9)}
+    line();c('DEPOSIT RECEIPT',14,true);kv('Customer',b.customer);if(b.phone)kv('Phone',b.phone);kv('Booking',`${b.kind}${b.what?': '+b.what:''}`);kv(b.kind==='Room'?'Check-in':'Date',longd(b.from));if((b.to||b.from)!==b.from)kv(b.kind==='Room'?'Check-out':'Until',longd(b.to));
+    line();kv('Agreed price','UGX '+fmt(b.price),11,true);for(const p of ps)kv(`${nice(p.date)} · ${p.method}`,fmt(p.amount));
+    line();kv('Total paid','UGX '+fmt(paid),14,true);if(num(b.price)-paid>0.5)kv('Balance due','UGX '+fmt(num(b.price)-paid),12,true);
+    line();c(rc.footer||'Thank you!',10);return y+10};
+  const tmp=new J({unit:'pt',format:[W,3000]}),H=Math.max(200,draw(tmp)),doc=new J({unit:'pt',format:[W,H]});draw(doc);outputPdf(doc,`Deposit receipt ${b.customer}`)}).catch(()=>toast('Could not create the receipt'))}
+function bookingAction(a,t){
+  if(a==='bkview'){S.bkv=t.dataset.v;render()}
+  else if(a==='bksel'){S.bksel=t.dataset.id;S.bkcx='';render()}
+  else if(a==='bksave')saveBooking().catch(()=>{});
+  else if(a==='bkcancelform'){S.bkf={...blankBk(),_b:branch};render()}
+  else if(a==='bkaddpay')bkAddPay().catch(()=>{});
+  else if(a==='bkdelpay'){const b=S.bookings[S.bksel];write(()=>S.db.doc('bookings/'+S.bksel).update({payments:(b.payments||[]).filter(p=>p.id!==t.dataset.id)}),'Deposit removed').then(render).catch(()=>{})}
+  else if(a==='bkorder'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to start the order';return true}bookingToOrder().catch(()=>{})}
+  else if(a==='bkedit'){const b=S.bookings[S.bksel];S.bkf={...clone(b),id:S.bksel,_b:branch,price:b.price};render();scrollTo({top:0})}
+  else if(a==='bkcancel'){S.bkcx=S.bksel;render()}
+  else if(a==='bkcancelno'){S.bkcx='';render()}
+  else if(a==='bkcancelok')bkCancel().catch(()=>{});
+  else if(a==='bkreceipt')printDeposit();
+  else if(a==='bkopenorder'){const b=S.bookings[S.bksel];S.cdate=b.orderDate||today;OS.sel=b.orderId;location.hash='cust';route()}
+  else if(a==='bkdel'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Click again to delete';return true}write(()=>S.db.doc('bookings/'+S.bksel).delete(),'Booking deleted').then(()=>{S.bksel='';render()}).catch(()=>{})}
+  else return false;return true;
+}
+
+/* ---------- Credit report ---------- */
+function creditData(from,to,bs){const cust={};
+  for(const s of Object.values(S.sales)){if(!bs.includes(s.branch))continue;for(const c of s.credits||[]){const k=String(c.cust||'?').trim().toLowerCase(),x=cust[k]??={name:String(c.cust||'?').trim(),lines:[]};
+    x.lines.push({date:s.date,kind:'credit',desc:`Credit sale · ${bname(s.branch)} · ${c.dept}`,amt:num(c.amt)});for(const p of c.payments||[])x.lines.push({date:p.date,kind:'repay',desc:`Repayment · ${p.method||'Cash'}`,amt:num(p.amt),method:p.method||'Cash'})}}
+  return Object.values(cust).map(x=>{x.lines.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.kind==='credit'?-1:1);let open=0,given=0,repaid=0,last='';
+    for(const l of x.lines){const v=l.kind==='credit'?l.amt:-l.amt;if(l.date<from)open+=v;else if(l.date<=to){if(l.kind==='credit')given+=l.amt;else{repaid+=l.amt;if(l.date>last)last=l.date}}}
+    return{...x,open,given,repaid,close:open+given-repaid,last}}).filter(x=>Math.abs(x.open)>0.5||x.given||x.repaid||Math.abs(x.close)>0.5).sort((a,b)=>b.close-a.close)}
+function renderCreditReport(bar){
+  S.crf??=today.slice(0,8)+'01';S.crt??=today;S.crb??='all';const bs=S.crb==='all'?allowedB():[S.crb].filter(b=>allowedB().includes(b)),D_=creditData(S.crf,S.crt,bs),T=k=>D_.reduce((a,x)=>a+x[k],0);
+  let h=bar+`<div class="bar"><label>From<input type="date" data-act="crf" value="${S.crf}"></label><label>To<input type="date" data-act="crt" value="${S.crt}" max="${today}"></label>${branchSel('crb',S.crb,true)}<button class="sm" data-act="pdfcredit"${D_.length?'':' disabled'}>Print credit report (PDF)</button></div>
+  <div class="kpis"><div class="panel kpi"><span>Owed at ${esc(nice(S.crf))}</span><b>${fmt(T('open'))}</b></div><div class="panel kpi"><span>New credit given</span><b>${fmt(T('given'))}</b></div><div class="panel kpi"><span>Repaid</span><b>${fmt(T('repaid'))}</b></div><div class="panel kpi"><span>Owed at ${esc(nice(S.crt))}</span><b class="${T('close')>0.5?'neg':''}">${fmt(T('close'))}</b></div></div>`;
+  h+=D_.length?`<h2>Creditors</h2><div class="scroll"><table class="stack"><thead><tr><th>Customer</th><th class="n">Owed at start</th><th class="n">Credit given</th><th class="n">Repaid</th><th class="n">Owed at end</th><th>Last repayment</th></tr></thead><tbody>${D_.map(x=>`<tr class="click" data-act="crsel" data-k="${esc(x.name)}"${S.ccust===x.name?' style="background:var(--pan2)"':''}><td><b>${esc(x.name)}</b></td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.given)}</td><td class="n">${fmt(x.repaid)}</td><td class="n b${x.close>0.5?' neg':''}">${fmt(x.close)}</td><td>${x.last?nice(x.last):'—'}</td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th><td class="n">${fmt(T('open'))}</td><td class="n">${fmt(T('given'))}</td><td class="n">${fmt(T('repaid'))}</td><td class="n">${fmt(T('close'))}</td><td></td></tr></tfoot></table></div><p class="meta">Click a customer to see their statement.</p>`:`<p class="empty">No credit activity for these dates.</p>`;
+  const x=D_.find(y=>y.name===S.ccust);
+  if(x){let run=x.open;h+=`<h2>Statement: ${esc(x.name)}</h2><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Details</th><th class="n">Credit</th><th class="n">Repaid</th><th class="n">Balance</th></tr></thead><tbody><tr><td>${nice(S.crf)}</td><td class="meta">Owed at start</td><td></td><td></td><td class="n">${fmt(x.open)}</td></tr>${x.lines.filter(l=>l.date>=S.crf&&l.date<=S.crt).map(l=>{run+=l.kind==='credit'?l.amt:-l.amt;return`<tr><td>${nice(l.date)}</td><td>${esc(l.desc)}</td><td class="n">${l.kind==='credit'?fmt(l.amt):''}</td><td class="n">${l.kind==='repay'?fmt(l.amt):''}</td><td class="n b">${fmt(run)}</td></tr>`}).join('')}</tbody></table></div>`}
+  $('#view').innerHTML=h;
+}
+function pdfCredit(){const bs=S.crb==='all'?allowedB():[S.crb].filter(b=>allowedB().includes(b)),D_=creditData(S.crf,S.crt,bs),T=k=>D_.reduce((a,x)=>a+x[k],0);
+  makePdf(P=>{ptitle(P,'Credit report',`${longd(S.crf)} to ${longd(S.crt)}   |   ${bs.length>1?'Both branches':bname(bs[0])}   |   amounts in UGX`);
+    ptable(P,['Customer','Owed at start','Credit given','Repaid','Owed at end','Last repayment'],D_.map(x=>[x.name,fmt(x.open),fmt(x.given),fmt(x.repaid),fmt(x.close),x.last?longd(x.last):'-']),['Total',fmt(T('open')),fmt(T('given')),fmt(T('repaid')),fmt(T('close')),''],[1,2,3,4]);
+    for(const x of D_){const ls=x.lines.filter(l=>l.date>=S.crf&&l.date<=S.crt);if(!ls.length)continue;let run=x.open;psub(P,`Statement: ${x.name}`);
+      ptable(P,['Date','Details','Credit','Repaid','Balance'],[[longd(S.crf),'Owed at start','','',fmt(x.open)],...ls.map(l=>{run+=l.kind==='credit'?l.amt:-l.amt;return[longd(l.date),l.desc,l.kind==='credit'?fmt(l.amt):'',l.kind==='repay'?fmt(l.amt):'',fmt(run)]})],null,[2,3,4])}
+    psign(P,['Prepared by','Checked by (operations manager)'])},`Credit report ${S.crf} to ${S.crt}`,D_.length?'':'No credit activity for these dates')}
+
 /* ---------- Supplier orders ---------- */
 function orderGroups(){
   const bs=S.ob==='all'?allowedB():[S.ob].filter(b=>allowedB().includes(b)),g={};
@@ -738,20 +863,21 @@ function pdfSales(from,to,bs){const A=salesAgg(from,to,bs);
 }
 
 /* ---------- Debtors ---------- */
-function renderDebtors(){
+function renderDebtors(){S.crv??='list';const bar=`<div class="bar" style="gap:6px;margin-bottom:12px"><button class="sm${S.crv==='list'?' pri':''}" data-act="crview" data-v="list">Outstanding</button><button class="sm${S.crv==='report'?' pri':''}" data-act="crview" data-v="report">Credit report</button></div>`;if(S.crv==='report')return renderCreditReport(bar);renderDebtorsList(bar)}
+function renderDebtorsList(bar){
   const rows=[];for(const s of Object.values(S.sales))(s.credits||[]).forEach((c,i)=>{const paid=(c.payments||[]).reduce((a,p)=>a+num(p.amt),0);rows.push({s,c,i,paid,bal:num(c.amt)-paid})});
   const open=rows.filter(r=>r.bal>0.5),shown=(S.settled?rows:open).sort((a,b)=>a.s.date<b.s.date?-1:1);
   const byC={};for(const r of open){const k=String(r.c.cust).trim();byC[k]=(byC[k]||0)+r.bal}
   const tb=open.reduce((a,r)=>a+r.bal,0);
-  let h=`<div class="kpis"><div class="panel kpi"><span>Outstanding credit, both branches</span><b>${fmt(tb)}</b><small>${open.length} unpaid credit sale${open.length===1?'':'s'}</small></div>${Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`<div class="panel kpi"><span>${esc(k)}</span><b>${fmt(v)}</b><small>owed</small></div>`).join('')}</div>
+  let h=bar+`<div class="kpis"><div class="panel kpi"><span>Outstanding credit, both branches</span><b>${fmt(tb)}</b><small>${open.length} unpaid credit sale${open.length===1?'':'s'}</small></div>${Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`<div class="panel kpi"><span>${esc(k)}</span><b>${fmt(v)}</b><small>owed</small></div>`).join('')}</div>
   <div class="bar"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-act="settled" style="min-height:0;width:18px;height:18px"${S.settled?' checked':''}> Show fully paid too</label></div>`;
   if(!shown.length)h+=`<p class="empty">No ${S.settled?'':'unpaid '}credit sales. Credit sales entered on the Daily sales tab appear here.</p>`;
-  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>Department</th><th>Customer</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Balance</th><th>Record payment (amount, paid by)</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${nice(r.s.date)}</td><td>${esc(bname(r.s.branch))}</td><td>${esc(r.c.dept)}</td><td>${esc(r.c.cust)}</td><td class="n">${fmt(r.c.amt)}</td><td class="n">${fmt(r.paid)}</td><td class="n b${r.bal>0.5?' neg':''}">${fmt(r.bal)}</td><td>${r.bal>0.5?`<span style="display:flex;gap:6px;flex-wrap:wrap"><input inputmode="numeric" id="p_${esc(r.s.branch)}_${esc(r.s.date)}_${r.i}" value="${fmt(r.bal)}" style="width:110px;text-align:right" aria-label="Payment amount"><select id="pm_${esc(r.s.branch)}_${esc(r.s.date)}_${r.i}" aria-label="Paid by">${(CFG.branches[r.s.branch]?.methods||['Cash']).map(m=>`<option>${esc(m)}</option>`).join('')}</select><button class="sm" data-act="pay" data-id="${esc(r.s.branch+'_'+r.s.date)}" data-i="${r.i}"${noWrite()}>Paid</button></span>`:'<span class="pill on">Settled</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Branch</th><th>Department</th><th>Customer</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Balance</th><th>Record payment (amount, paid by)</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${nice(r.s.date)}</td><td>${esc(bname(r.s.branch))}</td><td>${esc(r.c.dept)}</td><td>${esc(r.c.cust)}</td><td class="n">${fmt(r.c.amt)}</td><td class="n">${fmt(r.paid)}</td><td class="n b${r.bal>0.5?' neg':''}">${fmt(r.bal)}</td><td>${r.bal>0.5?`<span style="display:flex;gap:6px;flex-wrap:wrap"><input inputmode="numeric" id="p_${esc(r.s.branch)}_${esc(r.s.date)}_${r.i}" value="${fmt(r.bal)}" style="width:110px;text-align:right" aria-label="Payment amount"><input type="date" id="pdt_${esc(r.s.branch)}_${esc(r.s.date)}_${r.i}" value="${today}" max="${today}" aria-label="Date paid"><select id="pm_${esc(r.s.branch)}_${esc(r.s.date)}_${r.i}" aria-label="Paid by">${(CFG.branches[r.s.branch]?.methods||['Cash']).map(m=>`<option>${esc(m)}</option>`).join('')}</select><button class="sm" data-act="pay" data-id="${esc(r.s.branch+'_'+r.s.date)}" data-i="${r.i}"${noWrite()}>Paid</button></span>`:'<span class="pill on">Settled</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   $('#view').innerHTML=h;
 }
 async function pay(id,i){
   const s=S.sales[id];if(!s)return;const inp=document.getElementById(`p_${id}_${i}`);const amt=num(inp?.value);if(!(amt>0))return toast('Enter the amount paid');
-  const method=document.getElementById(`pm_${id}_${i}`)?.value||'Cash';const credits=clone(s.credits);credits[i].payments=[...(credits[i].payments||[]),{date:today,amt,method,account:acctFor(s.branch,credits[i].dept,method),by:S.me?.email||'',byName:S.me?.name||''}];
+  const method=document.getElementById(`pm_${id}_${i}`)?.value||'Cash',pdate=document.getElementById(`pdt_${id}_${i}`)?.value||today;const credits=clone(s.credits);credits[i].payments=[...(credits[i].payments||[]),{date:pdate,amt,method,account:acctFor(s.branch,credits[i].dept,method),by:S.me?.email||'',byName:S.me?.name||''}];
   await write(()=>S.db.doc('sales/'+id).update({credits}),'Payment recorded');
 }
 
@@ -886,8 +1012,9 @@ function bankRows(){
   const bs=S.bb==='all'?allowedB():[S.bb].filter(b=>allowedB().includes(b)),inR=d=>d>=S.bfrom&&d<=S.bto,rows={};
   const row=(b,a)=>rows[b+'|'+a]??={b,a,sales:0,credit:0,dep:0,parts:{}};
   for(const s of Object.values(S.sales)){if(!bs.includes(s.branch))continue;
-    if(inR(s.date))for(const[d,o]of Object.entries(s.amounts||{}))for(const[m,v]of Object.entries(o||{})){const x=num(v);if(!x)continue;const r=row(s.branch,acctFor(s.branch,d,m));r.sales+=x;r.parts[d+' '+m]=(r.parts[d+' '+m]||0)+x}
+    if(inR(s.date))for(const[d,o]of Object.entries(s.amounts||{}))for(const[m,v]of Object.entries(o||{})){const x=num(v)-num(s.advUsed?.[d]?.[m]);if(!x)continue;const r=row(s.branch,acctFor(s.branch,d,m));r.sales+=x;r.parts[d+' '+m]=(r.parts[d+' '+m]||0)+x}
     for(const c of s.credits||[])for(const p of c.payments||[])if(inR(p.date)){const r=row(s.branch,p.account||acctFor(s.branch,c.dept,p.method||'Cash'));r.credit+=num(p.amt)}}
+  for(const bk of Object.values(S.bookings||{})){if(!bs.includes(bk.branch))continue;for(const p of bk.payments||[])if(inR(p.date)){const r=row(bk.branch,acctFor(bk.branch,bk.dept,p.method));r.credit+=num(p.amount)}}
   const deps=Object.entries(S.deps).map(([id,d])=>({id,...d})).filter(d=>bs.includes(d.branch)&&inR(d.date)).sort((a,b)=>a.date<b.date?-1:1);
   for(const d of deps)row(d.branch,d.account).dep+=num(d.amount);
   return{rows:Object.values(rows).sort((x,y)=>x.a<y.a?-1:x.a>y.a?1:x.b<y.b?-1:1),deps,bs};
@@ -906,7 +1033,7 @@ function renderBank(){
   <div class="panel kpi"><span>Difference</span><b class="${Math.round(dep-exp)<0?'neg':''}">${sgn(dep-exp)}</b><small>Negative means not yet banked</small></div></div>
   <h2>By account</h2>`;
   if(!rows.length)h+=`<p class="empty">Nothing to bank in these dates yet.</p>`;
-  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Branch</th><th class="n">From sales</th><th class="n">Credit payments</th><th class="n">Should be banked</th><th class="n">Deposited</th><th class="n">Difference</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.a)}</b> · ${esc(acctName(r.a))}<br><small class="meta">${esc(Object.keys(r.parts).join(', '))}</small></td><td>${esc(bname(r.b))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.credit)}</td><td class="n b">${fmt(r.sales+r.credit)}</td><td class="n">${fmt(r.dep)}</td>${vcell(r.dep-r.sales-r.credit)}</tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Total</th><td class="n">${fmt(T(r=>r.sales))}</td><td class="n">${fmt(T(r=>r.credit))}</td><td class="n">${fmt(exp)}</td><td class="n">${fmt(dep)}</td>${vcell(dep-exp)}</tr></tfoot></table></div>`;
+  else h+=`<div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Branch</th><th class="n">From sales</th><th class="n">Credit repayments &amp; deposits</th><th class="n">Should be banked</th><th class="n">Deposited</th><th class="n">Difference</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.a)}</b> · ${esc(acctName(r.a))}<br><small class="meta">${esc(Object.keys(r.parts).join(', '))}</small></td><td>${esc(bname(r.b))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.credit)}</td><td class="n b">${fmt(r.sales+r.credit)}</td><td class="n">${fmt(r.dep)}</td>${vcell(r.dep-r.sales-r.credit)}</tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Total</th><td class="n">${fmt(T(r=>r.sales))}</td><td class="n">${fmt(T(r=>r.credit))}</td><td class="n">${fmt(exp)}</td><td class="n">${fmt(dep)}</td>${vcell(dep-exp)}</tr></tfoot></table></div>`;
   if(S.admin&&allowedB().length>1){const fl=acctFlows();h+=`<h2>Account balances by the app's records</h2><p class="meta">${CFG.opening?.date?`Since ${longd(CFG.opening.date)}, starting from the opening balances in Settings.`:'Set opening balances in Settings to make these match the bank.'} Money in is deposits recorded; money out is requisition payments and other expenses marked paid.</p><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th class="n">Opening</th><th class="n">Deposits</th><th class="n">Requisitions paid</th><th class="n">Other expenses paid</th><th class="n">Balance</th></tr></thead><tbody>${accts().map(a=>{const x=fl[a.id];return`<tr><td><b>${esc(a.id)}</b> · ${esc(a.name)}</td><td class="n">${fmt(x.open)}</td><td class="n">${fmt(x.dep)}</td><td class="n">${fmt(x.req)}</td><td class="n">${fmt(x.exp)}</td><td class="n b${x.bal<0?' neg':''}">${fmt(x.bal)}</td></tr>`}).join('')}</tbody></table></div>`}
   h+=`<h2>Deposits</h2>`;
   if(!deps.length)h+=`<p class="empty">No deposits recorded in these dates.</p>`;
@@ -943,7 +1070,7 @@ function pdfBank(){
   const{rows,deps}=bankRows();
   makePdf(P=>{
     ptitle(P,'Banking summary',`${longd(S.bfrom)} to ${longd(S.bto)}   |   ${S.bb==='all'?'All branches':bname(S.bb)}   |   amounts in UGX`);
-    ptable(P,['Account','Branch','From sales','Credit payments','Should be banked','Deposited','Difference'],rows.map(r=>[r.a+' - '+acctName(r.a),bname(r.b),fmt(r.sales),fmt(r.credit),fmt(r.sales+r.credit),fmt(r.dep),sgn(r.dep-r.sales-r.credit)]),['Total','',fmt(rows.reduce((a,r)=>a+r.sales,0)),fmt(rows.reduce((a,r)=>a+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.sales+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.dep,0)),sgn(rows.reduce((a,r)=>a+r.dep-r.sales-r.credit,0))],2);
+    ptable(P,['Account','Branch','From sales','Credit repayments & deposits','Should be banked','Deposited','Difference'],rows.map(r=>[r.a+' - '+acctName(r.a),bname(r.b),fmt(r.sales),fmt(r.credit),fmt(r.sales+r.credit),fmt(r.dep),sgn(r.dep-r.sales-r.credit)]),['Total','',fmt(rows.reduce((a,r)=>a+r.sales,0)),fmt(rows.reduce((a,r)=>a+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.sales+r.credit,0)),fmt(rows.reduce((a,r)=>a+r.dep,0)),sgn(rows.reduce((a,r)=>a+r.dep-r.sales-r.credit,0))],2);
     if(S.admin&&allowedB().length>1){const fl=acctFlows();psub(P,'Account balances by the app\'s records'+(CFG.opening?.date?' (since '+longd(CFG.opening.date)+')':''));ptable(P,['Account','Opening','Deposits','Requisitions paid','Other expenses','Balance'],accts().map(a=>{const x=fl[a.id];return[a.id+' - '+a.name,fmt(x.open),fmt(x.dep),fmt(x.req),fmt(x.exp),fmt(x.bal)]}),null,1)}
     if(deps.length){psub(P,'Deposits');ptable(P,['Date','Branch','Account','Slip / reference','Amount','Note'],deps.map(d=>[longd(d.date),bname(d.branch),d.account,d.ref||'',fmt(d.amount),d.note||'']),null,[4])}
     psign(P,['Prepared by','Checked by (operations manager)']);
@@ -1021,10 +1148,10 @@ function pdfOrders(only){
 
 /* ---------- plumbing ---------- */
 async function write(fn,msg){if(!S.db)return toast('Not connected yet');try{await fn();toast(msg)}catch(e){if(e?.code==='permission-denied')toast('You do not have permission to change this');else if(e?.code==='resource-exhausted')toast('Daily free limit reached — try again tomorrow');else toast('Could not save — check your connection and try again');throw e}}
-const views={daily:renderDaily,cust:renderCust,stores:renderStores,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();if(S.stab==='password')$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
+const views={bookings:renderBookings,daily:renderDaily,cust:renderCust,stores:renderStores,reqs:renderReqs,orders:renderOrders,reports:renderReports,debtors:renderDebtors,expenses:renderExpenses,bank:renderBank,settings:()=>{if(S.admin){renderSettings();if(S.stab==='password')$('#view').insertAdjacentHTML('beforeend',accountHtml())}else $('#view').innerHTML=accountHtml()},team:renderTeam};
 function lowBadge(){const e=document.getElementById('storestab');if(!e)return;let n=0;try{if(stockItems().length)n=allowedB().reduce((a,b)=>a+lowList(b).length,0)}catch{}e.textContent='Stores'+(n?` (${n} low)`:'')}
 function render(){if(!S.me)return;if(!S.admin)branch=S.me.branch;lowBadge();for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+S.tab);if(!CFG.branches[branch])branch=Object.keys(CFG.branches)[0];views[S.tab]()}
-function route(){const t=location.hash.slice(1);const lim={staff:['cust','settings'],store:['stores','settings']}[S.me?.role],ok=lim?lim.includes(t):(t!=='team'||S.admin);S.tab=views[t]&&ok?t:(lim?lim[0]:'daily');D=R=SD=null;dirty=false;render()}
+function route(){const t=location.hash.slice(1);const lim={staff:['cust','bookings','settings'],store:['stores','settings']}[S.me?.role],ok=lim?lim.includes(t):(t!=='team'||S.admin);S.tab=views[t]&&ok?t:(lim?lim[0]:'daily');D=R=SD=null;dirty=false;render()}
 const mark=()=>{dirty=true;const dd=$('#dirty');if(dd)dd.hidden=false};
 
 const V=$('#view');
@@ -1037,6 +1164,7 @@ V.addEventListener('input',e=>{const t=e.target,a=t.dataset.act;if(!a)return;con
   else if(a==='stf'){stField(t)}
   else if(a==='stcount'){ST.cnt.counts[t.dataset.id]=t.value;const L=stockLevels(branch),e=lvl(L,ST.cnt.store,t.dataset.id),c=document.getElementById('cd_'+t.dataset.id);if(c){const d=t.value===''?null:num(t.value)-e;c.textContent=d==null?'—':(d>0?'+':'')+fq(d);c.className='n'+(d!=null&&d<0?' neg':'')}}
   else if(a==='itf'){itemInput(t)}
+  else if(a==='bkf'&&!['dept','depm'].includes(t.dataset.f)){S.bkf[t.dataset.f]=t.value}
   else if(a==='ituse'){const F=S.itf,arr=t.dataset.k==='uses'?(F.uses??=[]):((F.choice??={label:'',options:[]}).options);arr[+t.dataset.i][t.dataset.f]=t.value;const e=document.getElementById('itfc');if(e)e.textContent=costLine({...F,price:num(F.price),cost:num(F.cost)})}
   else if(a==='itchl'){(S.itf.choice??={label:'',options:[]}).label=t.value}
   else if(a==='spf'){S.supf[t.dataset.f]=t.value}
@@ -1065,6 +1193,10 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
   if(a==='branch'){branch=t.value;ls.set('br',branch);D=R=null;render()}
   else if(a==='date'){S.date=t.value||today;D=null;render()}
   else if(a==='stf'){if(stField(t))render()}
+  else if(a==='bkfk'){S.bkf.kind=t.value;S.bkf.dept=defDept(t.value,branch);render()}
+  else if(a==='bkfd'){S.bkf[t.dataset.f]=t.value;if(t.dataset.f==='from'&&S.bkf.to<t.value)S.bkf.to=S.bkf.kind==='Room'?addDays(t.value,1):t.value;render()}
+  else if(a==='bkf'){S.bkf[t.dataset.f]=t.value;if(['dept','what'].includes(t.dataset.f))render()}
+  else if(a==='crf'){S.crf=t.value||S.crf;render()}else if(a==='crt'){S.crt=t.value||S.crt;render()}else if(a==='crb'){S.crb=t.value;render()}
   else if(a==='sidept'){S.idept=t.value;renderSettings()}
   else if(a==='spfm'){S.supf.payMethod=t.value;renderSettings()}
   else if(a==='spfd'){const P=S.supf;P.serves=t.checked?[...new Set([...(P.serves||[]),t.dataset.d])]:(P.serves||[]).filter(d=>d!==t.dataset.d)}
@@ -1101,6 +1233,10 @@ V.addEventListener('change',e=>{const t=e.target,a=t.dataset.act;if(!a)return;
 V.addEventListener('focusout',e=>{const t=e.target;if(['amt','rec'].includes(t.dataset.act)||(t.dataset.f==='amt'||t.dataset.f==='price')){if(t.value.trim()!=='')t.value=fmt(num(t.value))}});
 V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.tagName==='INPUT'||t.tagName==='SELECT')return;const a=t.dataset.act;
   if(orderAction(a,t))return;
+  if(bookingAction(a,t))return;
+  if(a==='crview'){S.crv=t.dataset.v;render();return}
+  if(a==='crsel'){S.ccust=t.dataset.k;render();return}
+  if(a==='pdfcredit'){pdfCredit();return}
   if(itemAction(a,t))return;
   if(supAction(a,t))return;
   if(recAction(a,t))return;
@@ -1165,7 +1301,7 @@ function phoneKey(v){let d=String(v||'').replace(/\D/g,'');if(d.startsWith('0')&
 const phoneShow=k=>k?('+'+k).replace(/^\+256(\d{3})(\d{6})$/,'+256 $1 $2'):'';
 async function toEmail(v){v=String(v||'').trim();if(v.includes('@'))return v.toLowerCase();const k=phoneKey(v);if(!k)return null;try{const s=await S.db0.doc('phones/'+k).get();return s.exists?String(s.data().email||'').toLowerCase()||null:null}catch{return null}}
 function showLogin(msg){
-  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.sales={};S.reqs={};S.exps={};S.deps={};S.stock={};S.orders={};S.oitems={};S.opays={};ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.odate=null;S.access={};
+  unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];S.me=null;S.db=null;S.bookings={};S.sales={};S.reqs={};S.exps={};S.deps={};S.stock={};S.orders={};S.oitems={};S.opays={};ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.odate=null;S.access={};
   $('#nav').hidden=true;$('#who').textContent='';
   $('#view').innerHTML=`<div class="panel" style="max-width:420px;margin:8vh auto 0"><h2 style="margin-top:0">Sign in</h2>
   <p class="meta" style="margin-top:0">Use your phone number or email, and the password the operations manager gave you.</p>
@@ -1189,7 +1325,7 @@ async function startSession(user){
   S.me={email:em,name:acc.name||em,role:acc.role==='ops'?'ops':acc.role==='staff'?'staff':acc.role==='store'?'store':'manager',branch:acc.branch||'',phone:acc.phone||''};
   S.admin=S.me.role==='ops';S.canWrite=true;
   if(!S.admin){if(!CFG.branches[S.me.branch]){await FB.AU.signOut(FB.auth);showLogin('Your account has no branch set. Ask the operations manager to fix it on the Team page.');return}branch=S.me.branch}
-  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;$('#settab').textContent=S.admin?'Settings':'My account';{const lim={staff:['custtab','settab'],store:['storestab','settab']}[S.me.role];for(const a of document.querySelectorAll('#nav a'))if(a.id!=='teamtab')a.hidden=!!lim&&!lim.includes(a.id)}
+  $('#nav').hidden=false;$('#teamtab').hidden=!S.admin;$('#settab').textContent=S.admin?'Settings':'My account';{const lim={staff:['custtab','bookingstab','settab'],store:['storestab','settab']}[S.me.role];for(const a of document.querySelectorAll('#nav a'))if(a.id!=='teamtab')a.hidden=!!lim&&!lim.includes(a.id)}
   $('#who').innerHTML=`<span>${esc(S.me.name)}${S.admin?' · operations':(S.me.role==='staff'?' · staff, ':S.me.role==='store'?' · storekeeper, ':' · ')+esc(bname(S.me.branch))}</span><button class="sm" id="signout">Sign out</button>`;
   $('#signout').addEventListener('click',()=>FB.AU.signOut(FB.auth));
   const timer=setTimeout(()=>banner('Data cannot be reached yet — check the internet connection.'),10000);
@@ -1201,6 +1337,7 @@ async function startSession(user){
   subOrders=d=>{if(S.odate===d)return;S.odate=d;ordUnsubs.forEach(u=>{try{u()}catch{}});ordUnsubs=[];S.orders={};S.oitems={};S.opays={};
     for(const[c,k]of[['orders','orders'],['orderItems','oitems'],['orderPays','opays']]){let q=S.db.collection(c).where('date','==',d);if(!S.admin)q=q.where('branch','==',S.me.branch);
       ordUnsubs.push(q.onSnapshot(s=>{const o={};for(const x of s.docs)o[x.id]=x.data();S[k]=o;rerender()},fail))}};
+  unsubs.push(scoped('bookings').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S.bookings=o;rerender()},fail));
   if(S.me.role==='staff'){route();setTimeout(()=>loadLib().catch(()=>{}),1500);return}
   const subTo=(c,k)=>unsubs.push(scoped(c).onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();S[k]=o;rerender()},fail));
   subTo('stock','stock');
