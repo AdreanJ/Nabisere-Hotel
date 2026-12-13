@@ -98,7 +98,7 @@ const nice=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const slug=s=>String(s).replace(/[^A-Za-z0-9]/g,'-');
 const uid=()=>Math.random().toString(36).slice(2,10);
 const clone=o=>JSON.parse(JSON.stringify(o??null));
-const today=ymd(new Date());
+let today=ymd(new Date());
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const DEF={branches:{A:{name:'Nabisere E-Club',depts:['Bar','Kitchen','Accommodation'],methods:['Cash','MTN MoMo','Airtel Money','Pesapal']},B:{name:'Nabisere Kalisizo',depts:['Bar','Kitchen','Accommodation','Health club'],methods:['Cash','MTN MoMo','Airtel Money','Visa']}},limits:{'A|Bar':60,'B|Bar':60,'A|Kitchen':40,'B|Kitchen':40,'A|Accommodation':null,'B|Accommodation':null,'B|Health club':null},cats:{'A|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}],'B|Kitchen':[{"name": "Portioned items (e.g. beef per kg)", "pct": 30}, {"name": "Ingredients, spices & daily items", "pct": 5}, {"name": "Other items & delivery", "pct": 5}]},basis:'same',suppliers:[],accounts:[{id:'A',name:'Account A'},{id:'B',name:'Account B'},{id:'C',name:'Account C'},{id:'D',name:'Account D'}],bankMap:{},expTypes:[],menu:{},stock:[],reqPay:{A:{main:'A',topup:'D'},B:{main:'B',topup:'D'}},opening:{date:'',amounts:{}}};
 let CFG=clone(DEF);
@@ -1283,6 +1283,11 @@ V.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.t
   else if(a==='addcat'){const key=$('#catkey').value;SD.cats??={};(SD.cats[key]??=[]).push({name:'',pct:0});mark();renderSettings()}
   else if(a==='delcat'){SD.cats[t.dataset.key].splice(t.dataset.ci,1);if(!SD.cats[t.dataset.key].length)delete SD.cats[t.dataset.key];mark();renderSettings()}
 });
+function dayCheck(){const n=ymd(new Date());if(n===today)return;const old=today;today=n;
+  if(S.date===old)S.date=n;if(S.cdate===old)S.cdate=n;if(S.bto===old)S.bto=n;if(S.rto===old)S.rto=n;if(S.crt===old)S.crt=n;if(S.month===old.slice(0,7))S.month=n.slice(0,7);if(S.em===old.slice(0,7))S.em=n.slice(0,7);
+  if(typeof EX!=='undefined'&&EX.date===old)EX={};if(typeof DP!=='undefined'&&DP.date===old)DP={};
+  if(!dirty){D=null;render()}}
+setInterval(dayCheck,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayCheck()});addEventListener('focus',dayCheck);
 addEventListener('hashchange',route);
 /* ---------- Firebase: login, data, team ---------- */
 let FB=null;
