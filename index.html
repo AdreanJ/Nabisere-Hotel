@@ -16,7 +16,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Inter Tight",Inter,sans-serif;text-wrap:balance;margin:0}
 .band{padding:clamp(20px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:visible}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
@@ -24,7 +24,7 @@ header{border-bottom:1px solid var(--line);background:var(--hdr);position:sticky
 .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;padding:16px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
 h1{font-weight:300;font-size:clamp(24px,3.4vw,34px);line-height:1.05}
 .hd p{margin:0;color:var(--mut);font-size:14px}
-nav{display:flex;gap:4px;overflow-x:auto;padding:10px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
+nav{display:flex;flex-wrap:wrap;gap:2px 4px;padding:10px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
 nav a{flex:none;color:var(--mut);text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;font-size:15px;min-height:44px}
 nav a[aria-current]{background:var(--bg);color:var(--ink);box-shadow:inset 0 2px 0 var(--rose)}
 [hidden]{display:none!important}
@@ -58,7 +58,7 @@ tbody th{font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.b,tfoot td{font-weight:600}
 tfoot td,tfoot th{border-top:2px solid var(--dusk);border-bottom:0}
-.grid td input{width:100%;min-width:96px;text-align:right;font-variant-numeric:tabular-nums}
+.grid td input{width:100%;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
 .neg{color:var(--rose)}
 .panel{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-bottom:8px}
@@ -79,11 +79,28 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--pan)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--toastbg);color:var(--toastfg);padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+button,.actions label.sm{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+html,body{overflow-x:hidden}main,#view{max-width:100%}
+th,td{overflow-wrap:anywhere}td.n,th.n{overflow-wrap:normal}
+img,canvas,svg,textarea,select,input{max-width:100%}
+@media(max-width:600px){nav a{padding:8px 10px;font-size:14px;min-height:0}}
+table.cards thead{display:none}table.cards tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:4px 14px;padding-block:10px;border-bottom:1px solid var(--line)}table.cards td{border:0;padding:3px 0}table.cards td::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut)}table.cards td input,table.cards td select{width:100%}
+@media(max-width:1000px){
+ table thead{display:none}
+ table tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+ table td,table tbody th,table tfoot th{display:flow-root;border:0;padding:3px 0;padding-inline-start:9.5em;text-align:start;white-space:normal}
+ table tbody th,table tfoot th{padding-inline-start:0;font-weight:700}
+ table td::before{content:attr(data-l);float:inline-start;width:9em;margin-inline-start:-9.5em;color:var(--mut);font-weight:400;white-space:normal;overflow-wrap:normal}
+ table td:empty{display:none}
+ table td.n{text-align:start}
+ table td input,table td select{max-width:100%}
+ tfoot tr{border-top:2px solid var(--dusk)}tfoot td,tfoot th{border-top:0}
+}
 </style>
 <script src="config.js"></script>
 <main class="band" id="view"><p class="meta">Loading…</p></main>
 <div id="toast" role="status"></div>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('table td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -566,7 +583,7 @@ function recurringPanel(){
   const opt=(list,v)=>list.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
   return`<h2>Recurring expenses</h2><p class="meta">Set up once: rent, salaries, subscriptions and so on. Each month, one click adds them to that month's expenses (already approved, waiting to be marked paid). Ones already added for the month are skipped.</p>
   <div class="actions" style="margin:0 0 12px"><button class="pri" data-act="recadd"${due.length?'':' disabled'}>Add ${due.length} recurring expense(s) to ${esc(pd(S.em+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</button><span class="meta">${due.length?fmt(due.reduce((a,r)=>a+num(r.amount),0))+' in total':'Nothing left to add for this month.'}</span></div>
-  ${RX.length?`<div class="scroll"><table class="stack"><thead><tr><th>Expense type</th><th>Supplier / paid to</th><th>For</th><th>Pay run</th><th>From account</th><th class="n">Amount</th><th>From month</th><th>Until month</th><th></th></tr></thead><tbody>${RX.map((r,ri)=>`<tr>
+  ${RX.length?`<div class="scroll"><table class="stack cards"><thead><tr><th>Expense type</th><th>Supplier / paid to</th><th>For</th><th>Pay run</th><th>From account</th><th class="n">Amount</th><th>From month</th><th>Until month</th><th></th></tr></thead><tbody>${RX.map((r,ri)=>`<tr>
   <td><input data-act="rx" data-ri="${ri}" data-f="type" list="exptypes2" value="${esc(r.type)}" style="min-width:120px"></td>
   <td><input data-act="rx" data-ri="${ri}" data-f="payee" list="expsups2" value="${esc(r.payee)}" style="min-width:120px"></td>
   <td><select data-act="rx" data-ri="${ri}" data-f="branch">${opt([...Object.keys(CFG.branches).map(b=>[b,bname(b)]),['both','Both branches']],r.branch)}</select></td>
